@@ -127,5 +127,15 @@ test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片
   assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
   assert.ok(byCompany['滿大人餐飲有限公司']);
   assert.equal(byCompany['允鮮茗茶坊'].brand, 'I love tea 松山店');
-  assert.ok(records.every(r => r.matchable && r.parseVersion === 2 && r.company), '不再保留沒有業者的空白紀錄');
+  assert.ok(records.every(r => r.matchable && r.parseVersion === 3 && r.company), '不再保留沒有業者的空白紀錄');
+});
+test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不重複的業者', async () => {
+  const { attachmentBusinesses } = await import('./update-health-news.mjs');
+  const html = '<a href="/tc/includes/GetFile.ashx?id=t1" title="114年飲冰品第2波抽驗不符合規定名冊.pdf(另開新視窗)">x</a><a href="/tc/includes/GetFile.ashx?id=t2" title="1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg(另開新視窗)">y</a>';
+  const pdf = '1 | 1140620 | 冰品 | 台鋼漢堡王股份有限公司士林門市部 | 已依食品安全衛生管理法第17\n2 | 1140620 | 紅茶 | 三德觀光大飯店股份有限公司/臺北市 | 腸桿菌科：57 CFU/mL\n3 | 1140620 | 青茶 | 春蘭新飲文化股份有限公司(市招：毛\n青茶室)/臺北市 | 腸桿菌科：19';
+  const { businesses } = await attachmentBusinesses(html, 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?id=t623752', async () => pdf);
+  const names = businesses.map(b => b.company).sort();
+  assert.deepEqual(names, ['三德觀光大飯店股份有限公司', '台鋼漢堡王股份有限公司士林門市部', '春蘭新飲文化股份有限公司']);
+  assert.equal(businesses.find(b => b.company.startsWith('台鋼')).brand, '漢堡王');
+  assert.equal(businesses.find(b => b.company.startsWith('春蘭')).brand, '毛青茶室');
 });

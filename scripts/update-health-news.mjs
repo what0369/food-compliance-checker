@@ -1,7 +1,7 @@
 import { extractPdfText } from "./update-local-announcements.mjs";
 const LIST_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
 const SOURCE_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
-export const HEALTH_PARSE_VERSION = 2;
+export const HEALTH_PARSE_VERSION = 3;
 const RISK_TERMS = ["不合格", "不符", "違規", "超標", "下架", "回收", "裁罰", "處分", "開罰", "重罰", "問題", "異常", "查獲", "停售", "停止使用", "受影響", "流向", "自主通報"];
 
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -142,16 +142,16 @@ export function healthNewsAttachments(html, pageUrl) {
 }
 
 /** 從附件檔名或名冊文字取出「公司名稱（市招）」。 */
-export function businessesFromText(value) {
+export function businessesFromText(value, { wholeName = true } = {}) {
   const results = [];
   const cleaned = String(value || "").replace(/\.(jpe?g|png|gif|pdf|docx?|odt|ods|xlsx?)$/i, "").replace(/^[\d.、\s]+/, "");
   for (const match of cleaned.matchAll(/([\p{Script=Han}A-Za-z0-9．・&\- ]{2,40}?)[（(]\s*市招\s*[:：]\s*([^)）]{1,30})[)）]/gu)) {
     // 名冊表格列常是「序號 日期 品項 業者(市招：X)」，只取最後一段業者名稱。
     const tokens = text(match[1]).split(/\s+/).filter((token) => !/^[\d.\/\-]+$/.test(token));
     const company = tokens.length > 1 ? (tokens.reverse().find((token) => COMPANY_SUFFIX.test(token)) || tokens[0]) : (tokens[0] || "");
-    results.push({ company: company.replace(/^[\d.、]+/, ""), brand: text(match[2]) });
+    results.push({ company: company.replace(/^[\d.、]+/, "").replace(/[\/／].*$/, ""), brand: text(match[2]) });
   }
-  if (!results.length && COMPANY_SUFFIX.test(cleaned) && cleaned.length <= 40 && !/名冊|名單|清冊|結果|一覽|附件|規定/.test(cleaned)) results.push({ company: text(cleaned), brand: "" });
+  if (wholeName && !results.length && COMPANY_SUFFIX.test(cleaned) && cleaned.length <= 40 && !/名冊|名單|清冊|結果|一覽|附件|規定/.test(cleaned)) results.push({ company: text(cleaned), brand: "" });
   return results;
 }
 
@@ -171,10 +171,11 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
       try {
         const pdf = await readPdf(attachment.url);
         sources.push(attachment.url);
-        const lines = pdf.split(/\n/).map(text).filter(Boolean);
-        for (const line of lines) {
-          for (const item of businessesFromText(line)) businesses.push({ ...item, attachmentUrl: attachment.url, evidence: `${attachment.name}：${line.slice(0, 300)}` });
-          for (const company of extractCompanies(line)) businesses.push({ company, brand: "", attachmentUrl: attachment.url, evidence: `${attachment.name}：${line.slice(0, 300)}` });
+        // 表格儲存格常跨行，先合併換行再找「公司(市招：X)」，再逐列找有公司字尾的名稱。
+        const joined = pdf.replace(/\s*\n\s*/g, "");
+        for (const item of businessesFromText(joined, { wholeName: false })) businesses.push({ ...item, attachmentUrl: attachment.url, evidence: `${attachment.name}：${item.company}${item.brand ? `（市招：${item.brand}）` : ""}` });
+        for (const line of pdf.split(/\n/).map(text).filter(Boolean)) {
+          for (const company of extractCompanies(line.split("|")[0] ? line.replace(/\|/g, "，") : line)) businesses.push({ company: company.replace(/[\/／].*$/, ""), brand: "", attachmentUrl: attachment.url, evidence: `${attachment.name}：${line.replace(/\s*\|\s*/g, "｜").slice(0, 300)}` });
         }
       } catch (error) { failures.push({ url: attachment.url, name: attachment.name, message: error instanceof Error ? error.message : String(error) }); }
     }
@@ -186,7 +187,11 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
     const current = unique.get(key);
     unique.set(key, { ...item, brand: item.brand || current?.brand || "", evidence: current?.evidence && current.evidence.length > item.evidence.length ? current.evidence : item.evidence });
   }
-  return { businesses: [...unique.values()], failures, sources };
+  // 同一業者的長短名稱（「台鋼漢堡王股份有限公司」與「…士林門市部」）合併為較完整者，市招沿用。
+  const list = [...unique.values()];
+  const merged = list.filter((item) => !list.some((other) => other !== item && compact(other.company).length > compact(item.company).length && compact(other.company).startsWith(compact(item.company))));
+  for (const item of merged) if (!item.brand) item.brand = list.find((other) => other.brand && compact(other.company).startsWith(compact(item.company)) || compact(item.company).startsWith(compact(other.company)) && other.brand)?.brand || "";
+  return { businesses: merged.filter((item) => compact(item.company).length >= 3), failures, sources };
 }
 
 export function parseHealthNewsDetail(html, fallback) {

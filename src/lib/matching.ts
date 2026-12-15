@@ -137,7 +137,8 @@ export function officialMatches(row: UploadRow, items: OfficialItem[], aliases: 
       // 關鍵字出現在商品名稱中時，無法分辨是品牌還是商品，交由商品比對處理。
       if (!brand && query.original !== keyword && query.core.length >= 2 && compact(item.product).includes(query.core)) brand = { type: query.via === "alias" ? "alias" : "exact", query, matched: query.original };
     }
-    const who = party || brand;
+    // 業者與品牌都有對到時，採用較強的一種（例如市招「漢堡王」完全相符，優於公司名稱的簡稱相符）。
+    const who = party && brand ? (rankType(brand.type) > rankType(party.type) ? brand : party) : party || brand;
     // 官方紀錄常把多個商品寫在同一欄，或在商品名前冠上品牌（例如「老協珍熬雞精、…滴雞精」）。
     const brandCores = [...brandVariants, ...partyVariants].map((variant) => variant.core).filter((core) => core.length >= 2);
     const recordProducts = unique([item.product, item.importItem || "", ...splitNames(item.product)].map((name) => {

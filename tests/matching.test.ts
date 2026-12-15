@@ -84,6 +84,8 @@ describe("同品牌不同商品與批號", () => {
     const result = checkRow(row({ keyword: "漢堡王" }), items, []);
     expect(result.evidence).toHaveLength(1);
     expect(result.status).toBe("同業者或品牌的其他商品");
+    expect(result.evidence[0].matchType).toBe("exact");
+    expect(result.evidence[0].basis).toContain("名稱「漢堡王」相符");
   });
 
   it("未命中時顯示目前收錄資料未發現相關紀錄", () => {

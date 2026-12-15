@@ -79,8 +79,11 @@ function scoreRow(cells: unknown[]) {
 }
 
 /** 從工作表（二維陣列）辨識表頭與欄位。manual 為使用者手動指定的欄位對應。 */
-export function analyzeSheet(name: string, aoa: unknown[][], manual?: { headerRowIndex?: number; mapping?: Mapping }): SheetReport {
+export type ManualSheet = { headerRowIndex?: number; mapping?: Mapping; skip?: boolean };
+
+export function analyzeSheet(name: string, aoa: unknown[][], manual?: ManualSheet): SheetReport {
   const base = { name, headerRowIndex: -1, headers: [] as string[], mapping: {} as Mapping, ambiguous: [] as SheetReport["ambiguous"], unrecognized: [] as number[], rowCount: 0, skippedRows: 0, rows: [] as UploadRow[] };
+  if (manual?.skip) return { ...base, status: "skipped", reason: "使用者選擇略過這張工作表" };
   const rows = aoa.filter((cells) => Array.isArray(cells));
   if (!rows.some((cells) => !isEmptyRow(cells))) return { ...base, status: "skipped", reason: "空白工作表" };
 
@@ -145,7 +148,7 @@ export function analyzeSheet(name: string, aoa: unknown[][], manual?: { headerRo
 export type WorkbookLike = { SheetNames: string[]; Sheets: Record<string, unknown>; Workbook?: { Sheets?: { name?: string; Hidden?: number }[] } };
 export type SheetToAoa = (sheet: unknown) => unknown[][];
 
-export function analyzeWorkbook(workbook: WorkbookLike, toAoa: SheetToAoa, manual: Record<string, { headerRowIndex?: number; mapping?: Mapping }> = {}) {
+export function analyzeWorkbook(workbook: WorkbookLike, toAoa: SheetToAoa, manual: Record<string, ManualSheet> = {}) {
   const reports = workbook.SheetNames.map((name) => {
     const hidden = workbook.Workbook?.Sheets?.find((sheet) => sheet.name === name)?.Hidden;
     const report = analyzeSheet(name, toAoa(workbook.Sheets[name]), manual[name]);

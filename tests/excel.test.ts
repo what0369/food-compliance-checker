@@ -55,3 +55,12 @@ describe("多工作表 Excel", () => {
     expect(report.rows[0].taxId).toBe("");
   });
 });
+
+describe("略過工作表", () => {
+  it("使用者可略過不需要的工作表，其他工作表照常讀取", () => {
+    const book = workbook({ "2027優化": [["項目", "說明"], ["A", "B"]], "供應商": [["商品名稱", "供應商名稱"], ["熬雞精", "老協珍股份有限公司"]] });
+    const { reports, rows } = analyzeWorkbook(book, toAoa, { "2027優化": { skip: true } });
+    expect(reports.find((r) => r.name === "2027優化")).toMatchObject({ status: "skipped", reason: "使用者選擇略過這張工作表" });
+    expect(rows).toHaveLength(1);
+  });
+});

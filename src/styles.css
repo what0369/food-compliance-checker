@@ -513,3 +513,4 @@ footer { min-height:65px; padding:0 clamp(22px,5vw,72px); display:flex; align-it
 .admin-confirm { margin-top:12px; padding:16px; display:grid; gap:8px; background:#fff8ea; border:2px solid #e8c77a; border-radius:12px; font-size:12px; }
 .admin-confirm ul { margin:0; padding-left:18px; } .admin-confirm p { margin:0; }
 .admin-confirm div { display:flex; gap:10px; justify-content:flex-end; } .admin-confirm .primary { width:auto; padding:0 18px; }
+.mapper-actions { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }

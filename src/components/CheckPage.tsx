@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { analyzeWorkbook, FIELD_DEFS, type Mapping, type SheetReport } from "../lib/excel";
+import { analyzeWorkbook, FIELD_DEFS, type ManualSheet, type Mapping, type SheetReport } from "../lib/excel";
 import { checkRow, STATUS_ORDER, ADVISE_VERIFY } from "../lib/matching";
 import { coverageWarnings, newsRecords, officialRecords, type SiteData } from "../lib/data";
 import { checkPeriod } from "../lib/period";
@@ -36,7 +36,7 @@ export function searchUrl(kind: "official" | "news", query: string) {
   return `https://www.google.com/search?q=${encodeURIComponent(`site:gov.tw ${exact} 食品 不合格 OR 違規 OR 回收`)}`;
 }
 
-function SheetMapper({ report, onApply }: { report: SheetReport; onApply: (mapping: Mapping, headerRowIndex: number) => void }) {
+function SheetMapper({ report, onApply, onSkip }: { report: SheetReport; onApply: (mapping: Mapping, headerRowIndex: number) => void; onSkip: () => void }) {
   const [mapping, setMapping] = useState<Mapping>(() => ({ ...report.mapping }));
   const [headerRow, setHeaderRow] = useState(Math.max(0, report.headerRowIndex));
   const options = report.headers.map((header, index) => ({ index, label: header || `第 ${index + 1} 欄` }));
@@ -47,15 +47,18 @@ function SheetMapper({ report, onApply }: { report: SheetReport; onApply: (mappi
     <label className="header-row">表頭在第 <input type="number" min={1} value={headerRow + 1} onChange={(event) => setHeaderRow(Math.max(0, Number(event.target.value) - 1))} /> 列</label>
     <div className="mapper-grid">
       {FIELD_DEFS.map((def) => <label key={def.key} className={ambiguousFields.has(def.key) ? "ambiguous" : ""}>
-        <span>{def.label}{def.identity ? "" : "（選填）"}{ambiguousFields.has(def.key) ? "｜有歧義" : ""}</span>
+        <span>{def.label}{def.identity || def.label.includes("選填") ? "" : "（選填）"}{ambiguousFields.has(def.key) ? "｜有歧義" : ""}</span>
         <select value={mapping[def.key] ?? ""} onChange={(event) => setMapping({ ...mapping, [def.key]: event.target.value === "" ? undefined : Number(event.target.value) })}>
           <option value="">不使用</option>
           {options.map((option) => <option key={option.index} value={option.index}>{option.label}{ambiguousFields.get(def.key)?.includes(option.index) ? "（候選）" : ""}</option>)}
         </select>
       </label>)}
     </div>
-    <button className="secondary" disabled={!hasIdentity} onClick={() => onApply(Object.fromEntries(Object.entries(mapping).filter(([, value]) => value !== undefined)) as Mapping, headerRow)}>套用欄位並讀取</button>
-    {!hasIdentity && <small>至少指定商品、品牌、供應商或製造商其中一欄。</small>}
+    <div className="mapper-actions">
+      <button className="secondary" disabled={!hasIdentity} onClick={() => onApply(Object.fromEntries(Object.entries(mapping).filter(([, value]) => value !== undefined)) as Mapping, headerRow)}>套用欄位並讀取</button>
+      <button className="text-btn" onClick={onSkip}>略過這張工作表</button>
+    </div>
+    <small>{hasIdentity ? "" : "要讀取這張工作表，至少指定商品、品牌、供應商或製造商其中一欄；不需要的話按「略過這張工作表」。"}</small>
   </div>;
 }
 
@@ -90,7 +93,7 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
   const [rows, setRows] = useState<UploadRow[]>([]);
   const [fileName, setFileName] = useState("");
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
-  const [manual, setManual] = useState<Record<string, { headerRowIndex?: number; mapping?: Mapping }>>({});
+  const [manual, setManual] = useState<Record<string, ManualSheet>>({});
   const [reports, setReports] = useState<SheetReport[]>([]);
   const [results, setResults] = useState<Result[]>(() => {
     try { return (JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")?.results as Result[]) || []; } catch { return []; }
@@ -123,9 +126,9 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Excel 讀取失敗。"); }
   }
 
-  function applyMapping(sheet: string, mapping: Mapping, headerRowIndex: number) {
+  function applyMapping(sheet: string, setting: ManualSheet) {
     if (!workbook) return;
-    const next = { ...manual, [sheet]: { mapping, headerRowIndex } };
+    const next = { ...manual, [sheet]: setting };
     setManual(next); readWorkbook(workbook, next);
   }
 
@@ -197,13 +200,14 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
           <strong>{fileName || "拖曳 Excel 到這裡，或點擊選擇"}</strong>
           <small>{fileName ? `讀取 ${readCount}/${reports.length} 張工作表，共 ${rows.length} 筆` : "自動辨識表頭與常見欄名；統編、網址為選填"}</small>
         </button>
-        {reports.length > 0 && <details className="sheet-report" open={reports.some((report) => report.status === "needsMapping")}>
+        {reports.length > 0 && <details className="sheet-report" open={reports.some((report) => report.status === "needsMapping")} key={reports.map((report) => report.status).join()}>
           <summary>工作表讀取情形（{readCount} 張讀取、{reports.length - readCount} 張略過或待指定）</summary>
           <ul>{reports.map((report) => <li key={report.name} className={report.status}>
             <b>{report.status === "read" ? "✓ 已讀取" : report.status === "needsMapping" ? "⚠ 待指定欄位" : "— 略過"}</b>
             <span>{report.name}{report.status === "read" ? `｜${report.rowCount} 筆｜表頭第 ${report.headerRowIndex + 1} 列｜${(Object.entries(report.mapping) as [FieldKey, number][]).map(([field, column]) => `${FIELD_DEFS.find((def) => def.key === field)?.label}＝${report.headers[column]}`).join("、")}` : ""}</span>
             <small>{report.reason}</small>
-            {(report.status === "needsMapping" || (report.status === "read" && report.ambiguous.length > 0)) && <SheetMapper key={JSON.stringify(manual[report.name] || {})} report={report} onApply={(mapping, headerRowIndex) => applyMapping(report.name, mapping, headerRowIndex)} />}
+            {(report.status === "needsMapping" || (report.status === "read" && report.ambiguous.length > 0)) && <SheetMapper key={JSON.stringify(manual[report.name] || {})} report={report} onApply={(mapping, headerRowIndex) => applyMapping(report.name, { mapping, headerRowIndex })} onSkip={() => applyMapping(report.name, { skip: true })} />}
+            {report.status === "skipped" && manual[report.name]?.skip && <button className="text-btn" onClick={() => applyMapping(report.name, {})}>改回讀取這張工作表</button>}
           </li>)}</ul>
         </details>}
         {queued && <p className="progress">資料下載中，完成後會自動查核「{queued.name}」…</p>}

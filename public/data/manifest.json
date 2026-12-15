@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-15T03:58:38.907Z",
+  "generatedAt": "2026-12-15T04:52:18.270Z",
   "period": {
     "start": "2025-01-01",
     "end": "2026-12-15"
@@ -273,8 +273,8 @@
       "url": "",
       "ok": true,
       "status": "已連線",
-      "recordCount": 2,
-      "lastSuccessAt": "2026-12-15T03:58:38.907Z"
+      "recordCount": 3,
+      "lastSuccessAt": "2026-12-15T04:52:18.228Z"
     }
   ],
   "cities": [
@@ -405,7 +405,7 @@
     "localNoEvidence": 11,
     "news": 1448,
     "newsEvents": 894,
-    "manual": 2
+    "manual": 3
   },
   "allSourcesOk": false
 }

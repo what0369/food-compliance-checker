@@ -1,8 +1,36 @@
 {
-  "updatedAt": "2026-12-15T03:58:38.907Z",
-  "parsedCount": 1,
+  "updatedAt": "2026-12-15T04:52:18.228Z",
+  "parsedCount": 2,
   "titleOnlyCount": 1,
   "items": [
+    {
+      "title": "大陸白菜甲醛",
+      "url": "https://udn.com/news/story/7266/9711081",
+      "date": "2026-08-25",
+      "region": "台灣/衛服部食藥署",
+      "source": "udn.com",
+      "note": "甲醛",
+      "manual": true,
+      "approvedAt": "2026-12-15T04:52:17.709Z",
+      "approvedBy": "what0369",
+      "issueUrl": "https://github.com/what0369/food-compliance-checker/issues/2",
+      "articleUrl": "https://udn.com/news/story/7266/9711081",
+      "parseStatus": "parsed",
+      "parseVersion": 5,
+      "parsedAt": "2026-12-15T04:52:18.228Z",
+      "products": [
+        "流向"
+      ],
+      "brands": [],
+      "companies": [],
+      "manufacturers": [],
+      "importers": [],
+      "suppliers": [],
+      "retailers": [],
+      "otherCompanies": [],
+      "evidence": [],
+      "canonicalUrl": "https://udn.com/news/story/7266/9711081"
+    },
     {
       "title": "衛福部食藥署抽驗市售食品中重金屬監測結果115年4-6月",
       "url": "https://www.msn.com/zh-tw/news/other/momo-%E5%B7%B4%E8%A5%BF%E8%98%91%E8%8F%87-%E9%A9%97%E5%87%BA%E8%87%B4%E7%99%8C%E9%87%8D%E9%87%91%E5%B1%AC-%E5%96%9C%E4%BE%86%E7%99%BB-%E5%86%B7%E5%87%8D%E6%97%AD%E8%9F%B9-%E4%B9%9F%E5%87%BA%E5%8C%85/ar-AA2aRe3c?ocid=entnewsntp&pc=HCTS&cvid=6a8e2ed5797d4245a9e8b49f9b750e4a&ei=11",
@@ -17,16 +45,41 @@
       "parseVersion": 5,
       "parsedAt": "2026-12-15T03:58:39.111Z",
       "parseMessage": "原文沒有可解析的內文",
-      "products": [],
+      "products": [
+        "巴西蘑菇",
+        "冷凍旭蟹"
+      ],
       "brands": [],
-      "companies": [],
+      "companies": [
+        "翔達貿易有限公司",
+        "松林山產行",
+        "芊毅貿易有限公司"
+      ],
       "manufacturers": [],
       "importers": [],
-      "suppliers": [],
+      "suppliers": [
+        "翔達貿易有限公司",
+        "松林山產行",
+        "芊毅貿易有限公司"
+      ],
       "retailers": [],
       "otherCompanies": [],
       "evidence": [],
-      "articleUrl": "https://www.msn.com/zh-tw/news/other/momo-%E5%B7%B4%E8%A5%BF%E8%98%91%E8%8F%87-%E9%A9%97%E5%87%BA%E8%87%B4%E7%99%8C%E9%87%8D%E9%87%91%E5%B1%AC-%E5%96%9C%E4%BE%86%E7%99%BB-%E5%86%B7%E5%87%8D%E6%97%AD%E8%9F%B9-%E4%B9%9F%E5%87%BA%E5%8C%85/ar-AA2aRe3c?ocid=entnewsntp&pc=HCTS&cvid=6a8e2ed5797d4245a9e8b49f9b750e4a&ei=11"
+      "articleUrl": "https://www.msn.com/zh-tw/news/other/momo-%E5%B7%B4%E8%A5%BF%E8%98%91%E8%8F%87-%E9%A9%97%E5%87%BA%E8%87%B4%E7%99%8C%E9%87%8D%E9%87%91%E5%B1%AC-%E5%96%9C%E4%BE%86%E7%99%BB-%E5%86%B7%E5%87%8D%E6%97%AD%E8%9F%B9-%E4%B9%9F%E5%87%BA%E5%8C%85/ar-AA2aRe3c?ocid=entnewsntp&pc=HCTS&cvid=6a8e2ed5797d4245a9e8b49f9b750e4a&ei=11",
+      "originalParsedEntities": {
+        "products": [],
+        "brands": [],
+        "companies": [],
+        "manufacturers": [],
+        "importers": [],
+        "suppliers": [],
+        "retailers": [],
+        "otherCompanies": [],
+        "evidence": []
+      },
+      "correctionIssueUrl": "https://github.com/what0369/food-compliance-checker/issues/8",
+      "correctionNote": "3件不合格抽驗縣市食品資訊包括：嘉義縣禎祥食品工業股份有限公司的「巴西蘑菇」，初抽驗不合格，複抽驗時未有販售巴西蘑菇，無產品可供複抽。衛生單位追查來源業者「翔達貿易有限公司」(臺北市)業者無法提具來源資料，妨礙衛生局調查，依食安法第47條第11、12款規定，處新臺幣6萬元整。\n\n高雄市富邦媒體科技股份有限公司(MOMO購物網)的「巴西蘑菇」，初抽驗不合格，複抽驗時未有販售巴西蘑菇，無產品可供複抽。衛生單位追查來源業者「松林山產行」(南投縣)業者無法提具來源資料，妨礙衛生局調查，依食安法第47條第11、12款規定，處新臺幣3萬元整。\n\n澎湖縣澎湖福朋喜來登酒店的「冷凍旭蟹」，初抽驗不合格，複抽驗時未有販售冷凍旭蟹，無產品可供複抽。衛生單位追查來源業者「芊毅貿易有限公司」(桃園市)提供資料不實，依違反食安法第47條規定，處新臺幣3萬元整。",
+      "correctionApprovedAt": "2026-12-15T04:52:17.446Z"
     },
     {
       "title": "食安中心揭2款Olitalia橄欖油含礦物油籲停售下架 附4大選油技巧",

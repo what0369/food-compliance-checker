@@ -1,0 +1,25 @@
+{
+  "updatedAt": "2026-12-15T04:52:18.229Z",
+  "items": [
+    {
+      "issue": 8,
+      "kind": "newsCorrection",
+      "title": "新聞解析修正：衛福部食藥署抽驗市售食品中重金屬監測結果115年4-6月",
+      "decision": "approved",
+      "by": "what0369",
+      "at": "2026-12-15T04:52:17.465Z",
+      "message": "已套用新聞解析修正（products、suppliers）",
+      "url": "https://github.com/what0369/food-compliance-checker/issues/8"
+    },
+    {
+      "issue": 2,
+      "kind": "news",
+      "title": "新聞線索：甲醛",
+      "decision": "approved",
+      "by": "what0369",
+      "at": "2026-12-15T04:52:18.229Z",
+      "message": "已收錄：大陸白菜甲醛（內文解析成功）",
+      "url": "https://github.com/what0369/food-compliance-checker/issues/2"
+    }
+  ]
+}

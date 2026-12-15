@@ -20,10 +20,11 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return jsonOut({ ok: false, status: "busy", message: "目前提交人數較多，請稍後再試。" });
   try {
-    var rate = checkRateLimit(CacheService.getScriptCache(), { clientId: data.clientId, target: submissionMarker(data) }, Date.now());
-    if (!rate.ok) return jsonOut({ ok: false, status: "rate_limited", message: rate.rule === "target" ? "這筆內容剛剛已送出，請勿重複提交。" : "提交太頻繁，請 " + rate.retryAfter + " 秒後再試。" });
+    // 先檢查重複（已收錄／已有待審），讓同事看到明確提示；之後才計算頻率限制。
     var duplicate = findDuplicate(data, loadUrlIndex(), listOpenIssues());
     if (duplicate) return jsonOut({ ok: true, status: duplicate.status, message: duplicate.message, issueNumber: duplicate.issueNumber || null });
+    var rate = checkRateLimit(CacheService.getScriptCache(), { clientId: data.clientId, target: submissionMarker(data) }, Date.now());
+    if (!rate.ok) return jsonOut({ ok: false, status: "rate_limited", message: rate.rule === "target" ? "這筆內容剛剛已送出，請勿重複提交。" : "提交太頻繁，請 " + rate.retryAfter + " 秒後再試。" });
     var issue = buildIssue(data, new Date().toISOString());
     var created = createIssue(issue);
     return jsonOut({ ok: true, status: "created", message: "已送出，進入待審。管理者核准後才會納入資料庫。", issueNumber: created.number });

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { dataFile } from "./lib/paths.mjs";
 
-export const NEWS_CORRECTIONS_FILE = new URL("../public/data/news-corrections.json", import.meta.url);
+export const NEWS_CORRECTIONS_FILE = dataFile("news-corrections.json");
 
 const text = (value) => String(value ?? "").trim();
 

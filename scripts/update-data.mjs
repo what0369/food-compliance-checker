@@ -1,16 +1,22 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { dataFile } from "./lib/paths.mjs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { updateLocalOfficial } from "./update-local-data.mjs";
 import { applyNewsCorrections, loadNewsCorrections, restoreNewsOriginal } from "./news-corrections.mjs";
+import { collectFdaNews, extractLots, FDA_NEWS_GUIDE } from "./update-fda-news.mjs";
+import { failureInfo } from "./source-fetch.mjs";
+import { taipeiPeriod } from "./lib/period.mjs";
+import { canonicalUrl, groupNewsEvents, newsKey } from "./lib/news-events.mjs";
+import { writeManifest } from "./manifest.mjs";
 
 const ADS_URL = "https://data.fda.gov.tw/data/opendata/22/json";
 const IMPORTS_URL = "https://data.fda.gov.tw/data/opendata/52/json";
 const ADS_PAGE = "https://data.gov.tw/dataset/6949";
 const IMPORTS_PAGE = "https://data.gov.tw/dataset/6133";
-const NEWS_FILE = new URL("../public/data/news.json", import.meta.url);
-const MANUAL_NEWS_FILE = new URL("../public/data/manual-news.json", import.meta.url);
-const OFFICIAL_FILE = new URL("../public/data/official.json", import.meta.url);
+const NEWS_FILE = dataFile("news.json");
+const MANUAL_NEWS_FILE = dataFile("manual-news.json");
+const OFFICIAL_FILE = dataFile("official.json");
 const RISK_TERMS = ["違規", "裁罰", "誇大", "下架", "不合格", "回收", "處分", "遭罰", "開罰"];
 const ARTICLE_PARSE_LIMIT = 60;
 export const NEWS_PARSE_VERSION = 5;
@@ -59,6 +65,16 @@ function articleTextFromHtml(html) {
   const paragraphs = [...(articleHtml || html).matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((match) => stripHtml(match[1])).filter((text) => text.length >= 20);
   const body = paragraphs.join(" ");
   return body.length >= 100 ? body : metaContent(html, "description") || metaContent(html, "og:description");
+}
+
+/** 取得新聞標題與發布日期（人工提交只有網址時使用）。 */
+export function articleMeta(html) {
+  const article = jsonLdArticles(html)[0] || {};
+  const title = stripHtml(article.headline || metaContent(html, "og:title") || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
+  const raw = article.datePublished || metaContent(html, "article:published_time") || metaContent(html, "pubdate") || metaContent(html, "publishdate") || metaContent(html, "date") || "";
+  const parsed = raw ? new Date(raw) : null;
+  const date = parsed && !Number.isNaN(parsed.getTime()) ? new Date(parsed.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) : "";
+  return { title: title.slice(0, 200), date };
 }
 
 function externalArticleUrl(html, fallback) {
@@ -127,8 +143,9 @@ async function fetchArticle(url) {
       html = await response.text(); articleUrl = response.url || resolved;
     }
     const text = articleTextFromHtml(html).slice(0, 60_000);
-    if (text.length < 100) throw new Error("原文沒有可解析的內文");
-    return { articleUrl, text };
+    const meta = articleMeta(html);
+    if (text.length < 100) throw Object.assign(new Error("原文沒有可解析的內文"), { meta, articleUrl });
+    return { articleUrl, text, meta };
   } finally { clearTimeout(timer); }
 }
 
@@ -167,15 +184,18 @@ export function extractEntities(title, articleText) {
   return { products, brands, companies, manufacturers, importers, suppliers, retailers, otherCompanies, evidence };
 }
 
-export async function enrichNewsItem(item) {
+export async function enrichNewsItem(item, fetcher = fetchArticle) {
   try {
-    const { articleUrl, text } = await fetchArticle(item.url);
-    const entities = extractEntities(item.title, text);
-    const { parseMessage: _oldMessage, ...cleanItem } = item;
+    const { articleUrl, text, meta } = await fetcher(item.url);
+    const filled = { ...item, title: item.title || meta?.title || "", date: item.date || meta?.date || "", ...(item.date || meta?.date ? {} : { dateUnknown: true }) };
+    const entities = extractEntities(filled.title, text);
+    const { parseMessage: _oldMessage, ...cleanItem } = filled;
     return { ...cleanItem, articleUrl, parseStatus: "parsed", parseVersion: NEWS_PARSE_VERSION, parsedAt: new Date().toISOString(), ...entities };
   } catch (error) {
-    const entities = extractEntities(item.title, "");
-    return { ...item, parseStatus: "titleOnly", parseVersion: NEWS_PARSE_VERSION, parsedAt: new Date().toISOString(), parseMessage: error instanceof Error ? error.message.slice(0, 160) : "無法解析新聞內文", ...entities };
+    const meta = error?.meta || {};
+    const filled = { ...item, title: item.title || meta.title || "", date: item.date || meta.date || "" };
+    const entities = extractEntities(filled.title, "");
+    return { ...filled, ...(error?.articleUrl ? { articleUrl: error.articleUrl } : {}), parseStatus: "titleOnly", parseVersion: NEWS_PARSE_VERSION, parsedAt: new Date().toISOString(), parseMessage: error instanceof Error ? error.message.slice(0, 160) : "無法解析新聞內文", ...entities };
   }
 }
 
@@ -216,58 +236,145 @@ async function firstZipFile(buffer) {
 }
 
 async function fetchRows(url, zipped = false) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} 回應 ${response.status}`);
+  const response = await fetch(url, { signal: AbortSignal.timeout(120_000), headers: { "User-Agent": "food-compliance-checker/2.0" } });
+  if (!response.ok) throw Object.assign(new Error(`${url} 回應 ${response.status}`), { code: [404, 410].includes(response.status) ? "missing" : undefined });
   if (!zipped) return response.json();
   return JSON.parse(new TextDecoder().decode(await firstZipFile(await response.arrayBuffer())));
 }
 
-async function updateOfficial(now, since) {
-  const [adsRows, importRows] = await Promise.all([fetchRows(ADS_URL, true), fetchRows(IMPORTS_URL)]);
-  const inRange = (raw) => { const date = parseDate(raw); return date && date >= since && date <= now; };
-  const ads = adsRows.filter((row) => inRange(value(row, "處分日期") || value(row, "刊播日期"))).map((row) => ({
-    kind: "違規食品廣告", product: value(row, "違規產品名稱"), company: value(row, "違規廠商名稱或負責人"), date: isoDate(value(row, "處分日期") || value(row, "刊播日期")), authority: value(row, "處分機關"), reason: value(row, "處分法條"), media: [value(row, "刊播媒體類別"), value(row, "刊播媒體")].filter(Boolean).join("／"), action: value(row, "查處情形"), url: ADS_PAGE,
+async function withRetry(task, attempts = 3) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try { return await task(); } catch (error) {
+      lastError = error;
+      if (!["timeout", "network"].includes(failureInfo(error).code)) break;
+      await new Promise((resolve) => setTimeout(resolve, 2_000 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
+const pickAny = (row, patterns) => {
+  const key = Object.keys(row).find((candidate) => patterns.some((pattern) => pattern.test(candidate)));
+  return key ? value(row, key) : "";
+};
+
+function rowsCoverage(rows, dateOf) {
+  const dates = rows.map((row) => isoDate(dateOf(row))).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  return dates.length ? { from: dates[0], to: dates.at(-1) } : null;
+}
+
+export const OFFICIAL_SOURCES = {
+  ads: { name: "食藥署違規食品廣告", url: ADS_PAGE },
+  imports: { name: "食藥署邊境查驗不合格（輸入食品）", url: IMPORTS_PAGE },
+  recalls: { name: "食藥署新聞：回收、下架與食安公告", url: FDA_NEWS_GUIDE },
+};
+
+/** 中央官方三個來源各自獨立更新；失敗者保留上次成功資料與原擷取時間。 */
+export async function updateOfficial(now, period, loaders = {}) {
+  const previous = JSON.parse(await readFile(OFFICIAL_FILE, "utf8").catch(() => "{}"));
+  const inRange = (raw) => { const date = isoDate(raw); return date >= period.start && date <= period.end; };
+  const jobs = {
+    ads: loaders.ads || (async () => {
+      const rows = await withRetry(() => fetchRows(ADS_URL, true));
+      const dateOf = (row) => value(row, "處分日期") || value(row, "刊播日期");
+      return {
+        coverage: rowsCoverage(rows, dateOf),
+        records: rows.filter((row) => inRange(dateOf(row))).map((row) => ({
+          kind: "違規食品廣告", product: value(row, "違規產品名稱"), company: value(row, "違規廠商名稱或負責人"), date: isoDate(dateOf(row)), authority: value(row, "處分機關"), reason: value(row, "處分法條"), media: [value(row, "刊播媒體類別"), value(row, "刊播媒體")].filter(Boolean).join("／"), action: value(row, "查處情形"), url: ADS_PAGE, layer: "central", channel: "食藥署開放資料", sourceId: "ads",
+        })),
+      };
+    }),
+    imports: loaders.imports || (async () => {
+      const rows = await withRetry(() => fetchRows(IMPORTS_URL));
+      const dateOf = (row) => value(row, "發布日期");
+      return {
+        coverage: rowsCoverage(rows, dateOf),
+        records: rows.filter((row) => inRange(dateOf(row))).map((row) => {
+          const product = value(row, "主旨");
+          const reason = value(row, "不合格原因暨檢出量詳細說明") || value(row, "原因");
+          const lotField = pickAny(row, [/批號/, /批次/, /有效日期/, /製造日期/]);
+          return {
+            kind: "邊境查驗不合格", product, importItem: pickAny(row, [/貨品名稱/, /品名/]) || product, company: value(row, "進口商名稱"), date: isoDate(dateOf(row)), authority: "衛生福利部食品藥物管理署", reason,
+            manufacturer: value(row, "製造廠或出口商名稱"), brand: value(row, "牌名"), origin: pickAny(row, [/產地/, /生產國/, /國別/]), action: value(row, "處置情形"),
+            lots: [...new Set([...(lotField ? [lotField] : []), ...extractLots(`${product} ${reason}`)])],
+            url: IMPORTS_PAGE, layer: "central", channel: "食藥署開放資料", sourceId: "imports",
+          };
+        }),
+      };
+    }),
+    recalls: loaders.recalls || (() => collectFdaNews(period)),
+  };
+  const previousStatus = new Map((previous.sources || []).map((source) => [source.id, source]));
+  const output = { updatedAt: now.toISOString(), periodStart: period.start, periodEnd: period.end, sources: [] };
+  await Promise.all(Object.entries(jobs).map(async ([id, job]) => {
+    const before = previousStatus.get(`central-${id}`);
+    try {
+      const result = await job();
+      output[id] = result.records;
+      const partial = result.failures?.length;
+      output.sources.push({ id: `central-${id}`, name: OFFICIAL_SOURCES[id].name, group: "central", channel: "直接收錄", url: OFFICIAL_SOURCES[id].url, ok: !partial, status: partial ? "部分內容取得失敗" : "已連線", recordCount: result.records.length, lastSuccessAt: now.toISOString(), coverage: result.coverage ? { ...result.coverage, note: `官方資料涵蓋 ${result.coverage.from} 至 ${result.coverage.to}` } : before?.coverage, message: partial ? `${partial} 個查詢失敗，下次更新重試` : undefined, failures: result.failures });
+    } catch (error) {
+      const kept = (previous[id] || []).filter((item) => inRange(item.date)).map((item) => ({ ...item, retainedFromPrevious: true, lastRetrievedAt: item.lastRetrievedAt || before?.lastSuccessAt || previous.updatedAt || null }));
+      output[id] = kept;
+      output.sources.push({ id: `central-${id}`, name: OFFICIAL_SOURCES[id].name, group: "central", channel: "直接收錄", url: OFFICIAL_SOURCES[id].url, ok: false, status: "本次更新失敗", recordCount: kept.length, lastSuccessAt: before?.lastSuccessAt || previous.updatedAt || null, coverage: before?.coverage, message: `${failureInfo(error).label}；保留上次成功資料 ${kept.length} 筆（原擷取時間保留），未取得資料仍待確認` });
+    }
   }));
-  const imports = importRows.filter((row) => inRange(value(row, "發布日期"))).map((row) => ({
-    kind: "不符合食品資訊", product: value(row, "主旨"), company: value(row, "進口商名稱"), date: isoDate(value(row, "發布日期")), authority: "衛生福利部食品藥物管理署", reason: value(row, "不合格原因暨檢出量詳細說明") || value(row, "原因"), manufacturer: value(row, "製造廠或出口商名稱"), brand: value(row, "牌名"), action: value(row, "處置情形"), url: IMPORTS_PAGE,
-  }));
-  await writeFile(OFFICIAL_FILE, JSON.stringify({ updatedAt: now.toISOString(), adsAvailable: true, importsAvailable: true, ads, imports }));
+  output.sources.sort((a, b) => Object.keys(jobs).indexOf(a.id.slice(8)) - Object.keys(jobs).indexOf(b.id.slice(8)));
+  output.adsAvailable = output.sources.find((source) => source.id === "central-ads")?.ok ?? false;
+  output.importsAvailable = output.sources.find((source) => source.id === "central-imports")?.ok ?? false;
+  output.recallsAvailable = output.sources.find((source) => source.id === "central-recalls")?.ok ?? false;
+  await writeFile(OFFICIAL_FILE, JSON.stringify(output));
+  return output;
 }
 
 async function fetchNews(query, since) {
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`;
-  const response = await fetch(url, { headers: { "User-Agent": "food-compliance-checker/1.0" } });
+  const response = await fetch(url, { headers: { "User-Agent": "food-compliance-checker/1.0" }, signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`新聞來源回應 ${response.status}`);
   const xml = await response.text();
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap((match) => {
     const date = new Date(tag(match[1], "pubDate")); const title = tag(match[1], "title");
     if (Number.isNaN(date.getTime()) || date < since || !RISK_TERMS.some((term) => compact(title).includes(compact(term)))) return [];
-    return [{ title, url: tag(match[1], "link"), date: date.toISOString().slice(0, 10), source: tag(match[1], "source") || "Google 新聞" }];
+    const taipeiDate = new Date(date.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+    return [{ title, url: canonicalUrl(tag(match[1], "link")), date: taipeiDate, source: tag(match[1], "source") || "Google 新聞" }];
   });
 }
 
-async function updateNews(now, since) {
+export const NEWS_QUERIES = ["食品 違規", "食品 裁罰", "食品 誇大廣告", "食品 不合格", "食品 回收", "食品 下架", "食安 檢出", "邊境 不合格 食品"];
+
+export async function updateNews(now, since, fetcher = fetchNews, enrich = enrichNewsItem) {
   const previous = JSON.parse(await readFile(NEWS_FILE, "utf8").catch(() => '{"items":[]}'));
   const previousItems = (previous.items || []).map(restoreNewsOriginal);
-  const queries = ["食品 違規", "食品 裁罰", "食品 誇大廣告", "食品 不合格", "食品 回收", "食品 下架"];
-  const fresh = (await Promise.all(queries.map((query) => fetchNews(query, since)))).flat();
-  const oldByKey = new Map(previousItems.map((item) => [`${compact(item.title)}|${item.date}`, item]));
-  const merged = [...fresh, ...previousItems].filter((item) => new Date(item.date) >= since).map((item) => ({ ...item, ...(oldByKey.get(`${compact(item.title)}|${item.date}`) || {}) }));
-  const unique = [...new Map(merged.map((item) => [`${compact(item.title)}|${item.date}`, item])).values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2000);
-  const candidates = unique.filter((item) => item.parseStatus !== "parsed" || item.parseVersion !== NEWS_PARSE_VERSION).slice(0, ARTICLE_PARSE_LIMIT);
-  const enriched = await mapConcurrent(candidates, 4, enrichNewsItem);
-  const enrichedByKey = new Map(enriched.map((item) => [`${compact(item.title)}|${item.date}`, item]));
-  const parsedItems = unique.map((item) => enrichedByKey.get(`${compact(item.title)}|${item.date}`) || item);
-  const items = applyNewsCorrections(parsedItems, await loadNewsCorrections());
+  const settled = await Promise.allSettled(NEWS_QUERIES.map((query) => fetcher(query, since)));
+  const failedQueries = settled.filter((result) => result.status === "rejected").length;
+  const fresh = settled.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+  // 以網址為主鍵；舊資料（含解析結果）優先保留，新查到的同網址不覆蓋已解析內容。
+  const oldByUrl = new Map(previousItems.flatMap((item) => [[canonicalUrl(item.url), item], [newsKey(item), item]]));
+  const sinceIso = since.toISOString().slice(0, 10);
+  const merged = [...fresh, ...previousItems].filter((item) => item.date >= sinceIso)
+    .map((item) => ({ ...item, ...(oldByUrl.get(canonicalUrl(item.url)) || {}) }));
+  const byUrl = [...new Map(merged.map((item) => [canonicalUrl(item.url), item])).values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2500);
+  const candidates = byUrl.filter((item) => item.parseStatus !== "parsed" || item.parseVersion !== NEWS_PARSE_VERSION).slice(0, ARTICLE_PARSE_LIMIT);
+  const enriched = await mapConcurrent(candidates, 4, (item) => enrich(item));
+  const enrichedByUrl = new Map(enriched.map((item) => [canonicalUrl(item.url), { ...item, articleUrl: item.articleUrl ? canonicalUrl(item.articleUrl) : item.articleUrl }]));
+  const parsedItems = byUrl.map((item) => enrichedByUrl.get(canonicalUrl(item.url)) || item);
+  const corrected = applyNewsCorrections(parsedItems, await loadNewsCorrections());
+  const items = groupNewsEvents(corrected);
   const parsedCount = items.filter((item) => item.parseStatus === "parsed").length;
-  await writeFile(NEWS_FILE, JSON.stringify({ updatedAt: now.toISOString(), available: true, parsedCount, titleOnlyCount: items.length - parsedCount, items }));
+  const eventCount = new Set(items.map((item) => item.eventId)).size;
+  const allFailed = failedQueries === NEWS_QUERIES.length;
+  const status = allFailed ? "本次更新失敗" : failedQueries ? "部分內容取得失敗" : "已連線";
+  const lastSuccessAt = allFailed ? previous.lastSuccessAt || previous.updatedAt || null : now.toISOString();
+  await writeFile(NEWS_FILE, JSON.stringify({ updatedAt: now.toISOString(), lastSuccessAt, available: !allFailed, status, failedQueries, queries: NEWS_QUERIES, parsedCount, titleOnlyCount: items.length - parsedCount, eventCount, items }));
+  return { status, items };
 }
 
 export async function updateManualNews(now = new Date()) {
   const previous = JSON.parse(await readFile(MANUAL_NEWS_FILE, "utf8").catch(() => '{"items":[]}'));
   const baseItems = (previous.items || []).map(restoreNewsOriginal);
   const candidates = baseItems.filter((item) => item.parseStatus !== "parsed" || item.parseVersion !== NEWS_PARSE_VERSION).slice(0, ARTICLE_PARSE_LIMIT);
-  const enriched = await mapConcurrent(candidates, 4, enrichNewsItem);
+  const enriched = await mapConcurrent(candidates, 4, (item) => enrichNewsItem(item));
   const enrichedByUrl = new Map(enriched.map((item) => [item.url, item]));
   const parsedItems = baseItems.map((item) => enrichedByUrl.get(item.url) || item);
   const items = applyNewsCorrections(parsedItems, await loadNewsCorrections());
@@ -276,10 +383,15 @@ export async function updateManualNews(now = new Date()) {
 }
 
 export async function updateAllData(now = new Date()) {
-  // 年度制：查核本年度與前一完整年度；例如 2026 年為 2025-01-01 至今。
-  const since = new Date(Date.UTC(now.getUTCFullYear() - 1, 0, 1));
-  await Promise.all([updateOfficial(now, since), updateNews(now, since), updateManualNews(now), updateLocalOfficial(now)]);
-  console.log(`完成：中央官方、地方衛生局、每日新聞與人工新聞資料更新至 ${now.toISOString()}`);
+  // 年度制（台灣時間）：前一年度 1 月 1 日至查詢當日；例如 2026 年為 2025-01-01 至今。
+  const period = taipeiPeriod(now);
+  const tasks = { official: () => updateOfficial(now, period), news: () => updateNews(now, period.since), manual: () => updateManualNews(now), local: () => updateLocalOfficial(now) };
+  const results = await Promise.allSettled(Object.values(tasks).map((task) => task()));
+  const failed = Object.keys(tasks).filter((_, index) => results[index].status === "rejected");
+  results.forEach((result, index) => { if (result.status === "rejected") console.error(`來源群組 ${Object.keys(tasks)[index]} 失敗（保留上次資料）：`, result.reason); });
+  const manifest = await writeManifest(now, period, failed);
+  console.log(`完成：${manifest.sources.filter((item) => item.ok).length}/${manifest.sources.length} 個來源成功；資料時間 ${now.toISOString()}`);
+  return manifest;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await updateAllData();

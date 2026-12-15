@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
+import { dataFile } from "./lib/paths.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyNewsCorrections, NEWS_CORRECTIONS_FILE, newsCorrectionMatches } from "./news-corrections.mjs";
 
-const NEWS_FILE = new URL("../public/data/news.json", import.meta.url);
-const MANUAL_NEWS_FILE = new URL("../public/data/manual-news.json", import.meta.url);
+const NEWS_FILE = dataFile("news.json");
+const MANUAL_NEWS_FILE = dataFile("manual-news.json");
 const CLEAR_VALUES = new Set(["刪除", "清除", "留空", "未提供", "無"]);
 const text = (value) => String(value ?? "").trim();
 

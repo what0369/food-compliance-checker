@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { dataFile } from "./lib/paths.mjs";
 
-export const CORRECTIONS_FILE = new URL("../public/data/local-corrections.json", import.meta.url);
+export const CORRECTIONS_FILE = dataFile("local-corrections.json");
 
 const text = (value) => String(value ?? "").trim();
 const normalizedUrl = (value) => {

@@ -34,12 +34,13 @@ test('目錄整批故障保留全部；成功空清單不保留過期內容', ()
   assert.equal(preserveFailedResources({ records: [], successfulUrls: ['A'], failures: [] }, [{ url: 'A' }], now).records.length, 0);
 });
 const firstId = 'e6f948cf-e7b9-4be9-9be4-f6d3992311d0';
+const ids = [firstId, '51b3d901-697b-413f-95d6-105b868bcde5'];
 test('臺南同資源 CSV 備援與民國日期轉換', async () => {
   const result = await tainan(since, now, async url => {
     if (url.includes(firstId)) return JSON.stringify({ data: [{ 抽驗日期: '1150108', 產品名稱: '測試產品', 受稽查廠商: '測試業者' }] });
     if (url.includes('/Api/')) throw new DOMException('timeout', 'TimeoutError');
     return '抽驗日期,產品名稱,受稽查廠商\r\n1150401,測試產品二,測試業者二';
-  });
+  }, ids);
   assert.equal(result.records.length, 2);
   assert.equal(result.failures.length, 0);
   assert.equal(result.records[0].date, '2026-01-08');
@@ -51,11 +52,11 @@ test('臺南某季完全失敗仍保留另一季', async () => {
   const result = await tainan(since, now, async url => {
     if (!url.includes(firstId)) throw new Error('fetch failed');
     return JSON.stringify({ data: [{ 抽驗日期: '1150108', 產品名稱: '測試產品' }] });
-  });
+  }, ids);
   assert.equal(result.records.length, 1); assert.equal(result.failures.length, 1);
 });
 test('CSV回傳HTML不算成功', async () => {
-  const result = await tainan(since, now, async url => url.includes('/Api/') ? '{}' : '<html>錯誤</html>');
+  const result = await tainan(since, now, async url => url.includes('/Api/') ? '{}' : '<html>錯誤</html>', ids);
   assert.equal(result.failures.length, 2); assert.equal(result.records.length, 0);
 });
 test('替換網址須同標題、日期、官方來源且唯一', () => {
@@ -75,4 +76,27 @@ test('損壞PDF不能當作查無違規', async () => {
   const originalFetch = globalThis.fetch;
   try { globalThis.fetch = async () => new Response('not a pdf'); await assert.rejects(extractPdfText('https://test.invalid/file.pdf'), error => error.code === 'attachment'); }
   finally { globalThis.fetch = originalFetch; }
+});
+
+test('臺南資源 ID 由 data.gov.tw 資料集 API 動態取得，並揭露資料集涵蓋日期', async () => {
+  const { tainanResourceIds, dateCoverage } = await import('./update-local-data.mjs');
+  const found = await tainanResourceIds(async url => {
+    assert.match(url, /data\.gov\.tw\/api\/v2\/rest\/dataset\//);
+    return JSON.stringify({ result: { distribution: [{ resourceDownloadUrl: 'https://soa.tainan.gov.tw/Api/Service/Get/1f686310-c25e-47ec-b467-95a22fef8fe0', resourceFormat: 'JSON' }, { resourceDownloadUrl: 'https://data.tainan.gov.tw/File/ResourceCsvDownload/1f686310-c25e-47ec-b467-95a22fef8fe0', resourceFormat: 'CSV' }] } });
+  });
+  assert.ok(found.ids.includes('1f686310-c25e-47ec-b467-95a22fef8fe0'));
+  assert.deepEqual(dateCoverage([{ 抽驗日期: '1131231' }, { 抽驗日期: '1130105' }]), { from: '2024-01-05', to: '2024-12-31' });
+});
+test('八個地方標示直接收錄／食藥署轉載／尚未接通', async () => {
+  const { cityCoverage } = await import('./update-local-data.mjs');
+  const period = { start: '2025-01-01', end: '2026-12-15' };
+  const sources = [{ id: 'a', city: '臺北市', channel: '直接收錄', ok: true, recordCount: 0, coverage: { note: '官方資料集涵蓋 2022-01-03 至 2024-12-27，尚未公布查核期間資料（查核期間內無直接資料）' } }];
+  const records = [{ city: '台北市', channel: '食藥署轉載', matchable: true }, { city: '花蓮縣', channel: '食藥署轉載', matchable: true }];
+  const cities = Object.fromEntries(cityCoverage(records, sources, period).map(item => [item.city, item]));
+  assert.equal(cities['臺北市'].directStatus, '直接收錄');
+  assert.equal(cities['臺北市'].relayCount, 1);
+  assert.match(cities['臺北市'].note, /查核期間內無直接資料/);
+  assert.equal(cities['花蓮縣'].directStatus, '尚未接通');
+  assert.deepEqual(cities['花蓮縣'].channels, ['尚未接通', '食藥署轉載']);
+  assert.equal(Object.keys(cities).length, 8);
 });

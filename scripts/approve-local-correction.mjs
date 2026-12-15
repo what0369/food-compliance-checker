@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
+import { dataFile } from "./lib/paths.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLocalCorrections, correctionMatches, CORRECTIONS_FILE } from "./local-corrections.mjs";
 
-const DATA_FILE = new URL("../public/data/local-official.json", import.meta.url);
+const DATA_FILE = dataFile("local-official.json");
 const CLEAR_VALUES = new Set(["刪除", "清除", "留空", "未提供", "無"]);
 const text = (value) => String(value ?? "").trim();
 

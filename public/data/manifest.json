@@ -1,0 +1,380 @@
+{
+  "version": "2.0.0",
+  "generatedAt": "2026-12-14T14:23:00.282Z",
+  "period": {
+    "start": "2025-01-01",
+    "end": "2026-12-15"
+  },
+  "sources": [
+    {
+      "id": "central-ads",
+      "name": "食藥署違規食品廣告",
+      "group": "central",
+      "channel": "直接收錄",
+      "url": "https://data.gov.tw/dataset/6949",
+      "ok": true,
+      "status": "已連線",
+      "recordCount": 8192,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z"
+    },
+    {
+      "id": "central-imports",
+      "name": "食藥署邊境查驗不合格（輸入食品）",
+      "group": "central",
+      "channel": "直接收錄",
+      "url": "https://data.gov.tw/dataset/6133",
+      "ok": true,
+      "status": "已連線",
+      "recordCount": 1158,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z"
+    },
+    {
+      "id": "central-recalls",
+      "name": "食藥署新聞：回收、下架與食安公告",
+      "group": "central",
+      "channel": "直接收錄",
+      "url": "https://www.fda.gov.tw/TC/DataAction.aspx",
+      "ok": false,
+      "status": "尚未執行（下次每日更新開始收錄）",
+      "recordCount": 0,
+      "lastSuccessAt": null
+    },
+    {
+      "city": "臺北市",
+      "datasetUrl": "https://data.gov.tw/dataset/132330",
+      "mode": "結構化開放資料",
+      "status": "已連線",
+      "recordCount": 0,
+      "retainedCount": 0,
+      "message": "",
+      "failures": [],
+      "id": "local-台北市-dataset",
+      "channel": "直接收錄",
+      "ok": true,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "coverage": {
+        "from": "2022-01-01",
+        "to": "2024-12-31",
+        "note": "官方資料集最新為 113 年度（2024），尚未公布查核期間資料（查核期間內無直接資料）"
+      },
+      "group": "local",
+      "name": "臺北市｜結構化開放資料"
+    },
+    {
+      "city": "桃園市",
+      "datasetUrl": "https://data.gov.tw/dataset/168689",
+      "mode": "結構化開放資料",
+      "status": "已連線",
+      "recordCount": 179,
+      "retainedCount": 0,
+      "message": "",
+      "failures": [],
+      "id": "local-桃園市-dataset",
+      "channel": "直接收錄",
+      "ok": true,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "group": "local",
+      "name": "桃園市｜結構化開放資料"
+    },
+    {
+      "city": "臺中市",
+      "datasetUrl": "https://data.gov.tw/dataset/176956",
+      "mode": "結構化開放資料",
+      "status": "本次更新失敗",
+      "recordCount": 111,
+      "retainedCount": 111,
+      "message": "連線逾時 1 份；保留上次成功資料 111 筆；未取得的資料仍待確認，不能視為沒有違規",
+      "failures": [
+        {
+          "url": "https://data.gov.tw/dataset/176956",
+          "code": "timeout",
+          "label": "連線逾時"
+        }
+      ],
+      "id": "local-台中市-dataset",
+      "channel": "直接收錄",
+      "ok": false,
+      "lastSuccessAt": null,
+      "group": "local",
+      "name": "臺中市｜結構化開放資料"
+    },
+    {
+      "city": "臺南市",
+      "datasetUrl": "https://data.gov.tw/dataset/177649",
+      "mode": "結構化開放資料",
+      "status": "本次更新失敗",
+      "recordCount": 51,
+      "retainedCount": 51,
+      "message": "資料格式無法解析 2 份；保留上次成功資料 51 筆；未取得的資料仍待確認，不能視為沒有違規",
+      "failures": [
+        {
+          "url": "https://soa.tainan.gov.tw/Api/Service/Get/e6f948cf-e7b9-4be9-9be4-f6d3992311d0",
+          "code": "parse",
+          "label": "資料格式無法解析"
+        },
+        {
+          "url": "https://soa.tainan.gov.tw/Api/Service/Get/51b3d901-697b-413f-95d6-105b868bcde5",
+          "code": "parse",
+          "label": "資料格式無法解析"
+        }
+      ],
+      "id": "local-台南市-dataset",
+      "channel": "直接收錄",
+      "ok": false,
+      "lastSuccessAt": null,
+      "group": "local",
+      "name": "臺南市｜結構化開放資料"
+    },
+    {
+      "city": "全國",
+      "datasetUrl": "https://www.fda.gov.tw/tc/csmNews.aspx",
+      "mode": "食藥署國內衛生局新聞自動收集",
+      "status": "已連線",
+      "recordCount": 380,
+      "id": "local-fda-relay",
+      "channel": "食藥署轉載",
+      "ok": true,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "group": "local",
+      "name": "全國｜食藥署國內衛生局新聞自動收集"
+    },
+    {
+      "city": "新北市",
+      "datasetUrl": "https://www.health.ntpc.gov.tw/news/",
+      "mode": "公告與 PDF 內文自動解析",
+      "status": "部分內容取得失敗",
+      "recordCount": 38,
+      "failures": [
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B42%E6%9C%88%E3%80%90%E6%9C%AC%E5%B1%80%EF%BC%8D%E5%8D%B3%E9%A3%9F%E6%BB%B7%E5%91%B3%E3%80%912026041511",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B42%E6%9C%88%E3%80%90%E6%9C%AC%E5%B1%80%EF%BC%8D%E5%A3%BD%E5%8F%B8%E9%A3%AF%E7%B3%B0%E3%80%912026041511",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B43%E6%9C%88%E3%80%90%E6%B8%85%E6%98%8E%E7%AF%80%E6%87%89%E6%99%AF%E9%A3%9F%E5%93%81%E6%8A%BD%E9%A9%97%E3%80%912026032315",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B4%E3%80%90%E5%85%92%E7%AB%A5%E7%AF%80%E9%A3%9F%E5%93%81%E6%8A%BD%E9%A9%97%E3%80%912026033017",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B43%E6%9C%88%E3%80%90%E5%BE%8C%E5%B8%82%E5%A0%B4%EF%BC%8D%E8%BE%B2%E8%97%A5%E3%80%912026040114",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B43%E6%9C%88%E3%80%90%E6%9C%AC%E5%B1%80%EF%BC%8D%E6%B2%99%E6%8B%89%E9%BA%B5%E5%8C%85%E3%80%912026041511",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B43%E6%9C%88%E3%80%90%E6%9C%AC%E5%B1%80%EF%BC%8D%E5%AC%B0%E5%85%92%E5%A5%B6%E7%B2%89%E3%80%912026041511",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B43%E6%9C%88%E3%80%90%E8%81%AF%E5%90%88%E5%88%86%E5%B7%A5%EF%BC%8D%E9%A6%99%E8%BE%9B%E6%96%99%E3%80%912026041511",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/%E6%96%B0%E5%8C%97%E5%B8%82%E6%94%BF%E5%BA%9C%E8%A1%9B%E7%94%9F%E5%B1%80%E9%A3%9F%E5%93%81%E6%8A%BD%E9%A9%97%E5%90%8D%E5%86%8A%EF%BC%8D115%E5%B9%B44%E6%9C%88%E3%80%90%E6%9C%AC%E5%B1%80%EF%BC%8D%E6%AF%8D%E8%A6%AA%E7%AF%80%E8%9B%8B%E7%B3%95%E3%80%912026050610",
+          "code": "missing",
+          "label": "原頁失效"
+        },
+        {
+          "url": "https://www.health.ntpc.gov.tw/article/115%E5%B9%B44%E6%9C%88%E3%80%90%E5%BE%8C%E5%B8%82%E5%A0%B4%EF%BC%8D%E8%BE%B2%E8%97%A5%E3%80%912026050710",
+          "code": "missing",
+          "label": "原頁失效"
+        }
+      ],
+      "message": "原頁失效 10 份；已成功收錄的資料保留，未取得資料仍待確認",
+      "id": "local-新北市-announcements",
+      "channel": "直接收錄",
+      "ok": false,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "group": "local",
+      "name": "新北市｜公告與 PDF 內文自動解析"
+    },
+    {
+      "city": "高雄市",
+      "datasetUrl": "https://health.kcg.gov.tw/News.aspx?n=A354A5298C8A4AA8&sms=26BD5515159837CE",
+      "mode": "公告與 PDF 內文自動解析",
+      "status": "部分內容取得失敗",
+      "recordCount": 53,
+      "message": "清單失敗 1 頁、公告或 PDF 失敗 0 篇；下次每日更新會重試",
+      "id": "local-高雄市-announcements",
+      "channel": "直接收錄",
+      "ok": false,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "group": "local",
+      "name": "高雄市｜公告與 PDF 內文自動解析"
+    },
+    {
+      "id": "news-daily",
+      "name": "每日新聞（Google 新聞 RSS 關鍵字）",
+      "group": "news",
+      "channel": "新聞線索",
+      "url": "https://news.google.com/",
+      "ok": false,
+      "status": "已連線",
+      "recordCount": 2000,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z",
+      "coverage": {
+        "from": "2025-01-01",
+        "to": "2026-12-15",
+        "note": "只保留標題含風險事件詞的新聞；1143 篇解析內文、857 篇僅取得標題；合併為 0 個事件"
+      }
+    },
+    {
+      "id": "news-manual",
+      "name": "人工核准新聞",
+      "group": "manual",
+      "channel": "人工審核",
+      "url": "",
+      "ok": true,
+      "status": "已連線",
+      "recordCount": 2,
+      "lastSuccessAt": "2026-12-14T14:23:00.282Z"
+    }
+  ],
+  "cities": [
+    {
+      "city": "臺北市",
+      "channels": [
+        "直接收錄",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄",
+      "directCount": 0,
+      "relayCount": 98,
+      "directSourceIds": [
+        "local-台北市-dataset"
+      ],
+      "note": "官方資料集最新為 113 年度（2024），尚未公布查核期間資料（查核期間內無直接資料）",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "新北市",
+      "channels": [
+        "直接收錄（部分失敗）",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄（部分失敗）",
+      "directCount": 38,
+      "relayCount": 42,
+      "directSourceIds": [
+        "local-新北市-announcements"
+      ],
+      "note": "",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "桃園市",
+      "channels": [
+        "直接收錄",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄",
+      "directCount": 179,
+      "relayCount": 10,
+      "directSourceIds": [
+        "local-桃園市-dataset"
+      ],
+      "note": "",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "臺中市",
+      "channels": [
+        "直接收錄（部分失敗）",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄（部分失敗）",
+      "directCount": 111,
+      "relayCount": 39,
+      "directSourceIds": [
+        "local-台中市-dataset"
+      ],
+      "note": "",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "臺南市",
+      "channels": [
+        "直接收錄（部分失敗）",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄（部分失敗）",
+      "directCount": 51,
+      "relayCount": 45,
+      "directSourceIds": [
+        "local-台南市-dataset"
+      ],
+      "note": "",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "高雄市",
+      "channels": [
+        "直接收錄（部分失敗）",
+        "食藥署轉載"
+      ],
+      "directStatus": "直接收錄（部分失敗）",
+      "directCount": 53,
+      "relayCount": 27,
+      "directSourceIds": [
+        "local-高雄市-announcements"
+      ],
+      "note": "",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "花蓮縣",
+      "channels": [
+        "尚未接通",
+        "食藥署轉載"
+      ],
+      "directStatus": "尚未接通",
+      "directCount": 0,
+      "relayCount": 4,
+      "directSourceIds": [],
+      "note": "地方衛生局網站尚未直接接通，僅能透過食藥署「國內衛生局新聞」轉載取得",
+      "period": "2025-01-01 至 2026-12-15"
+    },
+    {
+      "city": "臺東縣",
+      "channels": [
+        "尚未接通",
+        "食藥署轉載"
+      ],
+      "directStatus": "尚未接通",
+      "directCount": 0,
+      "relayCount": 8,
+      "directSourceIds": [],
+      "note": "地方衛生局網站尚未直接接通，僅能透過食藥署「國內衛生局新聞」轉載取得",
+      "period": "2025-01-01 至 2026-12-15"
+    }
+  ],
+  "counts": {
+    "ads": 8192,
+    "imports": 1158,
+    "recalls": 0,
+    "localRaw": 833,
+    "localMatchable": 812,
+    "localPending": 10,
+    "localNoEvidence": 11,
+    "news": 2000,
+    "newsEvents": 0,
+    "manual": 2
+  },
+  "allSourcesOk": false
+}

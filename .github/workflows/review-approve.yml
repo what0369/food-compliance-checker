@@ -1,0 +1,74 @@
+name: 核准待審案件
+
+# 只能由管理者從「管理審核」頁（或 Actions 頁面）手動觸發。
+# 匿名提交端點的憑證只有 Issues 權限，無法觸發本流程；也不以 Issue 作者判斷核准。
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "要核准的案件編號，以逗號分隔，例如 12,13"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: data-write
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    # 獨立驗證管理者身分：觸發者必須列在 repository variable ADMIN_LOGINS（逗號分隔），未設定時只接受儲存庫擁有者。
+    if: contains(format(',{0},', vars.ADMIN_LOGINS || github.repository_owner), format(',{0},', github.triggering_actor))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.save.outputs.sha }}
+      generated_at: ${{ steps.save.outputs.generated_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 核准並寫入共用資料
+        run: node scripts/review/approve-issues.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBERS: ${{ inputs.issues }}
+          APPROVED_BY: ${{ github.triggering_actor }}
+          RESULTS_FILE: ${{ runner.temp }}/review-results.json
+      - name: 更新 manifest
+        run: node -e "import('./scripts/manifest.mjs').then(async m=>{const {taipeiPeriod}=await import('./scripts/lib/period.mjs');const now=new Date();await m.writeManifest(now,taipeiPeriod(now));})"
+      - name: 保存資料
+        id: save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data
+          git diff --cached --quiet || git commit -m "核准待審案件 #${{ inputs.issues }}（${{ github.triggering_actor }}）"
+          for attempt in 1 2 3; do git pull --rebase --autostash && git push && break; sleep 5; done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "generated_at=$(node -p "require('./public/data/manifest.json').generatedAt")" >> "$GITHUB_OUTPUT"
+      - name: 回覆並關閉已核准案件
+        run: node scripts/review/close-issues.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULTS_FILE: ${{ runner.temp }}/review-results.json
+          APPROVED_BY: ${{ github.triggering_actor }}
+          DATA_SHA: ${{ steps.save.outputs.sha }}
+
+  deploy:
+    needs: approve
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      ref: ${{ needs.approve.outputs.sha }}
+      expected_generated_at: ${{ needs.approve.outputs.generated_at }}

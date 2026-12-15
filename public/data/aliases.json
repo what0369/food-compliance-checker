@@ -1,0 +1,13 @@
+{
+  "updatedAt": "2026-12-15T00:00:00.000Z",
+  "note": "只收錄有公開依據的品牌／業者別名。別名只用來找候選紀錄，不能直接認定為同一法人、商品或批次。",
+  "items": [
+    {
+      "id": "olitalia",
+      "type": "brand",
+      "names": ["Olitalia", "奧利塔", "OLITALIA 奧利塔"],
+      "evidenceUrl": "https://tw.buy.yahoo.com/brands/41169938",
+      "evidenceNote": "國內通路品牌頁以「Olitalia 奧利塔」並列中英文品牌名稱"
+    }
+  ]
+}

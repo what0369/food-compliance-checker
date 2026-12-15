@@ -2,15 +2,25 @@ name: 每日更新公開資料
 
 on:
   schedule:
+    # 台灣時間每天 08:20（GitHub 排程可能延遲）
     - cron: "20 0 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  # 與核准流程共用，避免同時寫入資料造成推送衝突；排隊執行、不取消。
+  group: data-write
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      sha: ${{ steps.save.outputs.sha }}
+      generated_at: ${{ steps.save.outputs.generated_at }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -19,13 +29,31 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: 驗證來源失敗保護與備援
-        run: node --test scripts/source-reliability.test.mjs
-      - run: node scripts/update-data.mjs
+      - name: 測試（來源失敗保護、比對、Excel、送審）
+        run: pnpm test
+      - name: 更新各來源（每個來源獨立，失敗保留上次資料）
+        run: node scripts/update-data.mjs
       - name: 保存更新資料
+        id: save
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data
           git diff --cached --quiet || git commit -m "每日更新官方與新聞資料"
-          git push
+          for attempt in 1 2 3; do git pull --rebase --autostash && git push && break; sleep 5; done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "generated_at=$(node -p "require('./public/data/manifest.json').generatedAt")" >> "$GITHUB_OUTPUT"
+      - name: 來源狀態摘要
+        run: node scripts/source-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    # 內建 GITHUB_TOKEN 推送不會觸發 push 事件，因此在這裡直接呼叫發布流程，並部署剛保存的提交。
+    needs: update
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      ref: ${{ needs.update.outputs.sha }}
+      expected_generated_at: ${{ needs.update.outputs.generated_at }}

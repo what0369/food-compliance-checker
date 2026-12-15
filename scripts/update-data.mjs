@@ -260,7 +260,7 @@ const pickAny = (row, patterns) => {
 };
 
 function rowsCoverage(rows, dateOf) {
-  const dates = rows.map((row) => isoDate(dateOf(row))).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  const dates = rows.map((row) => isoDate(dateOf(row))).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= "2000-01-01").sort(); // 排除無效日期（例如民國 0 年）
   return dates.length ? { from: dates[0], to: dates.at(-1) } : null;
 }
 

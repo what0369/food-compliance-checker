@@ -110,3 +110,22 @@ test('沒有公司字尾的店名也能從公告內文抽出（漢堡王案例�
   const clean = parseHealthNewsDetail(html.replace(body, '抽驗50件，全數符合規定。'), { url: 'x', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' });
   assert.equal(clean[0].matchable, false);
 });
+test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片檔名取出業者與市招（漢堡王案例）', async () => {
+  const { parseHealthNewsWithAttachments, businessesFromText } = await import('./update-health-news.mjs');
+  assert.deepEqual(businessesFromText('1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg'), [{ company: '台鋼漢堡王股份有限公司士林門市部', brand: '漢堡王' }]);
+  assert.deepEqual(businessesFromText('3 1140620 冰品 春蘭新飲文化股份有限公司(市招：毛青茶室) 腸桿菌科'), [{ company: '春蘭新飲文化股份有限公司', brand: '毛青茶室' }]);
+  assert.deepEqual(businessesFromText('臺北市政府衛生局114年飲料及冰品第2波抽驗不符合規定名冊.pdf'), []);
+  const body = '第2波共計抽驗108件，檢驗結果10件不符合規定（詳如抽驗名冊），處分製造業者新臺幣3萬元以上罰鍰。';
+  const link = (id, name) => `<a href="/tc/includes/GetFile.ashx?id=${id}" title="${name}(另開新視窗)">${name}</a>`;
+  const html = `<span class="fdtitle">臺北市政府衛生局公布114年第2波散裝飲冰品及配料抽驗結果</span><h3 class="dataTitle">發布日期：2025/09/02 | 發布單位：臺北市政府衛生局</h3><div class="edit marginBot"><p>${body}</p></div>`
+    + link('t398448', '臺北市政府衛生局114年飲料及冰品第2波抽驗符合規定名冊.pdf') + link('t398449', '臺北市政府衛生局114年飲料及冰品第2波抽驗不符合規定名冊.pdf')
+    + link('t398450', '1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg') + link('t398455', '6.7.滿大人餐飲有限公司.jpg');
+  const read = [];
+  const records = await parseHealthNewsWithAttachments(html, { url: 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?mid=267&id=t623752', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' }, async (url) => { read.push(url); return '序號 抽驗日期 品名 業者\n9 1140620 紅茶 允鮮茗茶坊(市招：I love tea 松山店) 腸桿菌科'; });
+  assert.deepEqual(read, ['https://www.fda.gov.tw/tc/includes/GetFile.ashx?id=t398449'], '只讀不符合規定名冊，不讀合格名冊');
+  const byCompany = Object.fromEntries(records.map(r => [r.company, r]));
+  assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
+  assert.ok(byCompany['滿大人餐飲有限公司']);
+  assert.equal(byCompany['允鮮茗茶坊'].brand, 'I love tea 松山店');
+  assert.ok(records.every(r => r.matchable && r.parseVersion === 2 && r.company), '不再保留沒有業者的空白紀錄');
+});

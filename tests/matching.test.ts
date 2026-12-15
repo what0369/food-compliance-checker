@@ -79,6 +79,13 @@ describe("同品牌不同商品與批號", () => {
     expect(checkRow(row({ keyword: "熬雞精" }), ads, []).status).toBe("同商品，批次不明或不同");
   });
 
+  it("查「漢堡王」可找到名冊中的「台鋼漢堡王…(市招：漢堡王)」", () => {
+    const items = [record({ product: "臺北市政府衛生局公布114年第2波散裝飲冰品及配料抽驗結果", company: "台鋼漢堡王股份有限公司士林門市部", brand: "漢堡王" })];
+    const result = checkRow(row({ keyword: "漢堡王" }), items, []);
+    expect(result.evidence).toHaveLength(1);
+    expect(result.status).toBe("同業者或品牌的其他商品");
+  });
+
   it("未命中時顯示目前收錄資料未發現相關紀錄", () => {
     expect(checkRow(row({ product: "原味燕麥片", supplier: "日常食品股份有限公司" }), items, []).status).toBe("目前收錄資料未發現相關紀錄");
   });

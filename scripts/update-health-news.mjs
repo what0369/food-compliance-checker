@@ -1,5 +1,7 @@
+import { extractPdfText } from "./update-local-announcements.mjs";
 const LIST_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
 const SOURCE_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
+export const HEALTH_PARSE_VERSION = 2;
 const RISK_TERMS = ["不合格", "不符", "違規", "超標", "下架", "回收", "裁罰", "處分", "開罰", "重罰", "問題", "異常", "查獲", "停售", "停止使用", "受影響", "流向", "自主通報"];
 
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -124,6 +126,69 @@ function fallbackRecord(fallback, body = "", matchable = true) {
   };
 }
 
+const COMPANY_SUFFIX = /(股份有限公司|有限公司|企業社|商行|商號|工廠|公司|茶坊|餐廳|食品行|飯店)/;
+const NONCOMPLIANT = /不符|不合格|違規|裁處|處分|超標|檢出/;
+
+/** 公告附件（GetFile.ashx）：檔名常直接寫出業者名稱，例如「1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg」。 */
+export function healthNewsAttachments(html, pageUrl) {
+  const found = [];
+  for (const match of String(html || "").matchAll(/<a\b[^>]*href=["']([^"']*GetFile\.ashx\?id=[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const tag = match[0];
+    const title = decodeHtml(tag.match(/title=["']([^"']*)["']/i)?.[1] || "").replace(/\(另開新視窗\)$/, "");
+    const name = text(title || stripHtml(match[2]));
+    try { found.push({ url: new URL(decodeHtml(match[1]), pageUrl).href, name }); } catch { /* 略過 */ }
+  }
+  return [...new Map(found.map((item) => [item.url, item])).values()];
+}
+
+/** 從附件檔名或名冊文字取出「公司名稱（市招）」。 */
+export function businessesFromText(value) {
+  const results = [];
+  const cleaned = String(value || "").replace(/\.(jpe?g|png|gif|pdf|docx?|odt|ods|xlsx?)$/i, "").replace(/^[\d.、\s]+/, "");
+  for (const match of cleaned.matchAll(/([\p{Script=Han}A-Za-z0-9．・&\- ]{2,40}?)[（(]\s*市招\s*[:：]\s*([^)）]{1,30})[)）]/gu)) {
+    // 名冊表格列常是「序號 日期 品項 業者(市招：X)」，只取最後一段業者名稱。
+    const tokens = text(match[1]).split(/\s+/).filter((token) => !/^[\d.\/\-]+$/.test(token));
+    const company = tokens.length > 1 ? (tokens.reverse().find((token) => COMPANY_SUFFIX.test(token)) || tokens[0]) : (tokens[0] || "");
+    results.push({ company: company.replace(/^[\d.、]+/, ""), brand: text(match[2]) });
+  }
+  if (!results.length && COMPANY_SUFFIX.test(cleaned) && cleaned.length <= 40 && !/名冊|名單|清冊|結果|一覽|附件|規定/.test(cleaned)) results.push({ company: text(cleaned), brand: "" });
+  return results;
+}
+
+export function isNoncompliantList(name) {
+  return /名冊|名單|清冊|一覽表|附表/.test(name) && NONCOMPLIANT.test(name);
+}
+
+/** 讀取附件：不符合規定名冊 PDF 取文字；其他附件（照片等）只用檔名。 */
+export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfText) {
+  const attachments = healthNewsAttachments(html, pageUrl);
+  const businesses = []; const failures = []; const sources = [];
+  for (const attachment of attachments) {
+    if (/符合規定名冊/.test(attachment.name) && !NONCOMPLIANT.test(attachment.name)) continue; // 合格名冊不納入
+    const fromName = businessesFromText(attachment.name);
+    if (fromName.length) { businesses.push(...fromName.map((item) => ({ ...item, attachmentUrl: attachment.url, evidence: `附件：${attachment.name}` }))); sources.push(attachment.url); }
+    if (isNoncompliantList(attachment.name) && /\.pdf$/i.test(attachment.name)) {
+      try {
+        const pdf = await readPdf(attachment.url);
+        sources.push(attachment.url);
+        const lines = pdf.split(/\n/).map(text).filter(Boolean);
+        for (const line of lines) {
+          for (const item of businessesFromText(line)) businesses.push({ ...item, attachmentUrl: attachment.url, evidence: `${attachment.name}：${line.slice(0, 300)}` });
+          for (const company of extractCompanies(line)) businesses.push({ company, brand: "", attachmentUrl: attachment.url, evidence: `${attachment.name}：${line.slice(0, 300)}` });
+        }
+      } catch (error) { failures.push({ url: attachment.url, name: attachment.name, message: error instanceof Error ? error.message : String(error) }); }
+    }
+  }
+  const unique = new Map();
+  for (const item of businesses) {
+    const key = compact(item.company);
+    if (!key) continue;
+    const current = unique.get(key);
+    unique.set(key, { ...item, brand: item.brand || current?.brand || "", evidence: current?.evidence && current.evidence.length > item.evidence.length ? current.evidence : item.evidence });
+  }
+  return { businesses: [...unique.values()], failures, sources };
+}
+
 export function parseHealthNewsDetail(html, fallback) {
   const title = stripHtml(html.match(/<span class="fdtitle">([\s\S]*?)<\/span>/i)?.[1]) || fallback.title;
   const meta = stripHtml(html.match(/<h3 class="dataTitle">([\s\S]*?)<\/h3>/i)?.[1]);
@@ -154,6 +219,29 @@ export function parseHealthNewsDetail(html, fallback) {
       matchable: true,
     };
   });
+}
+
+/** 內文加上附件：附件列出的業者各自成為一筆可比對紀錄（品牌＝市招）。 */
+export async function parseHealthNewsWithAttachments(html, fallback, readPdf = extractPdfText) {
+  const records = parseHealthNewsDetail(html, fallback);
+  const base = records[0];
+  if (!base || base.matchable === false) return records.map((item) => ({ ...item, parseVersion: HEALTH_PARSE_VERSION }));
+  const { businesses, failures } = await attachmentBusinesses(html, fallback.url, readPdf);
+  const known = new Set(records.map((item) => compact(item.company)).filter(Boolean));
+  const extra = businesses.filter((item) => !known.has(compact(item.company))).map((item) => ({
+    ...base,
+    company: item.company,
+    brand: item.brand,
+    product: base.media || base.product,
+    reason: `${item.evidence}｜${String(base.reason || "").slice(0, 400)}`,
+    attachmentUrl: item.attachmentUrl,
+    fromAttachment: true,
+  }));
+  // 內文已有業者時保留；若內文只寫「詳如名冊」，以附件業者取代空白紀錄。
+  const kept = extra.length ? records.filter((item) => item.company) : records;
+  const brandByCompany = new Map(businesses.map((item) => [compact(item.company), item.brand]));
+  return [...kept.map((item) => ({ ...item, brand: item.brand || brandByCompany.get(compact(item.company)) || "" })), ...extra]
+    .map((item) => ({ ...item, parseVersion: HEALTH_PARSE_VERSION, ...(failures.length ? { attachmentFailures: failures.map((f) => `${f.name}：${f.message}`).join("；") } : {}) }));
 }
 
 async function mapConcurrent(items, limit, mapper) {
@@ -194,12 +282,18 @@ export async function collectHealthBureauNews(now, since, previousRecords = []) 
     // 標題含違規字樣，或為抽驗／稽查結果公告（違規名單常只寫在內文）。
     .filter((item) => RISK_TERMS.some((term) => compact(item.title).includes(compact(term))) || /抽驗|抽查|稽查|檢驗結果|複驗|複抽/.test(item.title))
     .filter((item) => !/(全數|全部|均|皆)合格/.test(item.title) || /不合格|超標|異常/.test(item.title));
-  const existingUrls = new Set(previousRecords.filter((item) => item.sourceLayer === "食藥署國內衛生局新聞" && item.matchable !== false).map((item) => item.url));
-  const freshList = [...new Map(listItems.filter((item) => !existingUrls.has(item.url)).map((item) => [item.url, item])).values()];
-  const detailResults = await mapConcurrent(freshList, 5, async (item) => withRetry(async () => parseHealthNewsDetail(await fetchText(item.url), item)));
+  const relayRecords = previousRecords.filter((item) => item.sourceLayer === "食藥署國內衛生局新聞");
+  // 已以新版（含附件）解析過的公告不重抓；舊版解析且內文提到名冊／附件者，分批重新解析（每次最多 HEALTH_REPARSE_LIMIT 篇）。
+  const currentUrls = new Set(relayRecords.filter((item) => item.matchable !== false && item.parseVersion === HEALTH_PARSE_VERSION).map((item) => item.url));
+  const legacyUrls = new Set(relayRecords.filter((item) => item.matchable !== false && item.parseVersion !== HEALTH_PARSE_VERSION).map((item) => item.url));
+  const reparseLimit = Math.max(0, Number(process.env.HEALTH_REPARSE_LIMIT || 250));
+  const needsReparse = new Set(relayRecords.filter((item) => legacyUrls.has(item.url) && /名冊|名單|清冊|附件|附表|如附|詳如/.test(item.reason || "")).sort((a, b) => b.date.localeCompare(a.date)).map((item) => item.url).slice(0, reparseLimit));
+  const freshList = [...new Map(listItems.filter((item) => !currentUrls.has(item.url) && (!legacyUrls.has(item.url) || needsReparse.has(item.url))).map((item) => [item.url, item])).values()];
+  const detailResults = await mapConcurrent(freshList, 5, async (item) => withRetry(async () => parseHealthNewsWithAttachments(await fetchText(item.url), item)));
   const freshRecords = detailResults.flatMap((result) => Array.isArray(result) ? result : result?.item ? [fallbackRecord(result.item, "", false)] : []);
   const successfulUrls = new Set(detailResults.flatMap((result) => Array.isArray(result) && result.some((item) => item.matchable !== false) ? result.map((item) => item.url) : []));
-  const records = [...freshRecords, ...previous.filter((item) => !(item.matchable === false && successfulUrls.has(item.url)))];
+  // 重新解析成功的公告：以新結果取代舊紀錄，避免重複。
+  const records = [...freshRecords, ...previous.filter((item) => !successfulUrls.has(item.url))];
   const unique = [...new Map(records.map((item) => [`${item.url}|${compact(item.company)}|${compact(item.product)}`, item])).values()]
     .sort((a, b) => b.date.localeCompare(a.date));
   const failedPages = pageResults.filter((result) => !Array.isArray(result)).length;

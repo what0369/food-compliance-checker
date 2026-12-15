@@ -61,7 +61,7 @@ function extractCompanies(body) {
     const name = text(match[1]).split(/[，。；：、\s]|及|與|另|為|[()（）]/).filter(Boolean).pop() || "";
     return name.replace(/^.*(?:相關退換貨資訊可參考|接獲|通知|查獲|查明|列名|公告|針對|有關|參考)/, "").replace(/^查/, "");
   });
-  const grouped = [...normalized.matchAll(/([^\n，。；：]{2,80})等(?:業者|公司)/gu)]
+  const grouped = [...normalized.matchAll(/([^\n，。；：]{2,80})等\s*[\d一二三四五六七八九十]*\s*(?:家|間|處)?\s*(?:業者|公司|店家|商家|攤商|餐廳|門市|廠商)/gu)]
     .flatMap((match) => match[1].replace(/^.*(?:公告|列名|包括|包含|流向|轄內|針對|供應)/, "").split(/[、及與]/))
     .map((name) => text(name).replace(/^並已/, "").replace(/\d+.*$/, "")).filter((name) => name.length >= 2 && name.length <= 12);
   return [...new Set([...formal, ...grouped]).values()].filter((name) => name && !/本公司|該公司|業者公司|下游公司|衛生局|食品業者/.test(name));

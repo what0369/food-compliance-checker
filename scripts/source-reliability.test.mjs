@@ -100,3 +100,13 @@ test('八個地方標示直接收錄／食藥署轉載／尚未接通', async ()
   assert.deepEqual(cities['花蓮縣'].channels, ['尚未接通', '食藥署轉載']);
   assert.equal(Object.keys(cities).length, 8);
 });
+test('沒有公司字尾的店名也能從公告內文抽出（漢堡王案例）', async () => {
+  const { parseHealthNewsDetail, groupedBusinessNames } = await import('./update-health-news.mjs');
+  const body = '臺北市政府衛生局公布散裝冰飲及配料第二波抽驗結果，複驗仍不符規定者包括滿大人火鍋、我愛茶、漢堡王、鼎鍋鍋等8家業者，共10件產品不合格，已依食安法處3萬至4萬元罰鍰。';
+  assert.deepEqual(groupedBusinessNames(body), ['滿大人火鍋', '我愛茶', '漢堡王', '鼎鍋鍋']);
+  const html = `<span class="fdtitle">臺北市公布散裝冰飲第二波抽驗結果</span><h3 class="dataTitle">發布日期：2025/09/02 | 發布單位：臺北市政府衛生局</h3><div class="edit marginBot"><p>${body}</p></div>`;
+  const records = parseHealthNewsDetail(html, { url: 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?id=t1', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' });
+  assert.ok(records.some(r => r.company === '漢堡王' && r.matchable));
+  const clean = parseHealthNewsDetail(html.replace(body, '抽驗50件，全數符合規定。'), { url: 'x', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' });
+  assert.equal(clean[0].matchable, false);
+});

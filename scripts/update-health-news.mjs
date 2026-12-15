@@ -66,11 +66,24 @@ function parseList(html) {
   return items;
 }
 
+/** 沒有公司字尾的店名（例如「包括滿大人火鍋、我愛茶、漢堡王等8家業者」）。 */
+export function groupedBusinessNames(body) {
+  const names = [];
+  for (const match of String(body || "").replace(/[「」『』]/g, "").matchAll(/(?:包括|包含|分別為|分別是|計有|有)([^\n，。；：]{2,120}?)等\s*[\d一二三四五六七八九十]*\s*(?:家|間|處)?\s*(?:業者|公司|店家|商家|攤商|餐廳|門市|廠商)/gu)) {
+    for (const part of match[1].split(/[、，及與和]/)) {
+      const name = text(part).replace(/^(?:位於|轄內|本市|市內|販售於)/, "").replace(/(?:販售|所售|製售)的?.*$/, "");
+      if (name.length >= 2 && name.length <= 16 && !/衛生局|食藥署|業者|消費者|民眾/.test(name)) names.push(name);
+    }
+  }
+  return [...new Set(names)];
+}
+
 function extractCompanies(body) {
   const normalized = body.replace(/[「」『』]/g, "");
   const pattern = /([\p{Script=Han}A-Za-z0-9．・&（）()]{2,24}?(?:股份有限公司|有限公司|公司|企業社|商行|工廠))/gu;
-  return [...new Set([...normalized.matchAll(pattern)].map((match) => text(match[1]).split(/[，。；：、\s]|及|與|另|為|[()（）]/).filter(Boolean).pop() || "")
-    .filter((name) => name && !/本公司|該公司|業者公司|下游公司/.test(name)))];
+  const formal = [...normalized.matchAll(pattern)].map((match) => text(match[1]).split(/[，。；：、\s]|及|與|另|為|[()（）]/).filter(Boolean).pop() || "")
+    .filter((name) => name && !/本公司|該公司|業者公司|下游公司/.test(name));
+  return [...new Set([...formal, ...groupedBusinessNames(body)])];
 }
 
 function contextFor(body, company) {
@@ -118,6 +131,8 @@ export function parseHealthNewsDetail(html, fallback) {
   const authority = meta.match(/發布單位[:：]\s*([^|(]+)/)?.[1]?.trim() || fallback.authority;
   const body = stripHtml(html.match(/<div class="edit marginBot">([\s\S]*?)<\/div>/i)?.[1]);
   if (!body) return [fallbackRecord({ ...fallback, title, date, authority }, "", false)];
+  // 標題只寫「抽驗結果」的公告：內文沒有違規字樣時列為「已解析但無可比對證據」。
+  if (!RISK_TERMS.some((term) => body.includes(term))) return [fallbackRecord({ ...fallback, title, date, authority }, body, false)];
   const companies = extractCompanies(body);
   const action = actionFor(body);
   if (!companies.length) return [fallbackRecord({ ...fallback, title, date, authority }, body, true)];
@@ -176,7 +191,8 @@ export async function collectHealthBureauNews(now, since, previousRecords = []) 
   const pageResults = await mapConcurrent(pages, 4, async (page) => withRetry(async () => page === 1 ? parseList(session.html) : fetchListPage(page, await createPagingSession())));
   const listItems = pageResults.flatMap((result) => Array.isArray(result) ? result : [])
     .filter((item) => new Date(item.date) >= since && new Date(item.date) <= now)
-    .filter((item) => RISK_TERMS.some((term) => compact(item.title).includes(compact(term))))
+    // 標題含違規字樣，或為抽驗／稽查結果公告（違規名單常只寫在內文）。
+    .filter((item) => RISK_TERMS.some((term) => compact(item.title).includes(compact(term))) || /抽驗|抽查|稽查|檢驗結果|複驗|複抽/.test(item.title))
     .filter((item) => !/(全數|全部|均|皆)合格/.test(item.title) || /不合格|超標|異常/.test(item.title));
   const existingUrls = new Set(previousRecords.filter((item) => item.sourceLayer === "食藥署國內衛生局新聞" && item.matchable !== false).map((item) => item.url));
   const freshList = [...new Map(listItems.filter((item) => !existingUrls.has(item.url)).map((item) => [item.url, item])).values()];

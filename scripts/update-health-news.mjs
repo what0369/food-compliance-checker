@@ -1,7 +1,7 @@
 import { extractPdfText } from "./update-local-announcements.mjs";
 const LIST_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
 const SOURCE_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
-export const HEALTH_PARSE_VERSION = 3;
+export const HEALTH_PARSE_VERSION = 4;
 const RISK_TERMS = ["不合格", "不符", "違規", "超標", "下架", "回收", "裁罰", "處分", "開罰", "重罰", "問題", "異常", "查獲", "停售", "停止使用", "受影響", "流向", "自主通報"];
 
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -149,7 +149,9 @@ export function businessesFromText(value, { wholeName = true } = {}) {
     // 名冊表格列常是「序號 日期 品項 業者(市招：X)」，只取最後一段業者名稱。
     const tokens = text(match[1]).split(/\s+/).filter((token) => !/^[\d.\/\-]+$/.test(token));
     const company = tokens.length > 1 ? (tokens.reverse().find((token) => COMPANY_SUFFIX.test(token)) || tokens[0]) : (tokens[0] || "");
-    results.push({ company: company.replace(/^[\d.、]+/, "").replace(/[\/／].*$/, ""), brand: text(match[2]) });
+    // 合併跨行時可能黏到前一格（例如「…第17茶金有限公司」），去掉法條、處分等前綴。
+    const cleanedCompany = company.replace(/^[\d.、]+/, "").replace(/[\/／].*$/, "").replace(/^.*(?:第\d+[條款項]?|規定|處分|罰鍰|辦理|改善|檢出|標準|CFU\/mL|mL|\))/, "");
+    results.push({ company: cleanedCompany, brand: text(match[2]) });
   }
   if (wholeName && !results.length && COMPANY_SUFFIX.test(cleaned) && cleaned.length <= 40 && !/名冊|名單|清冊|結果|一覽|附件|規定/.test(cleaned)) results.push({ company: text(cleaned), brand: "" });
   return results;
@@ -189,7 +191,12 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
   }
   // 同一業者的長短名稱（「台鋼漢堡王股份有限公司」與「…士林門市部」）合併為較完整者，市招沿用。
   const list = [...unique.values()];
-  const merged = list.filter((item) => !list.some((other) => other !== item && compact(other.company).length > compact(item.company).length && compact(other.company).startsWith(compact(item.company))));
+  const merged = list.filter((item) => !list.some((other) => {
+    if (other === item) return false;
+    const a = compact(item.company); const b = compact(other.company);
+    // 前綴相同保留較完整者（含門市名稱）；尾端相同則保留較短者（較長者多半黏到前一格文字）。
+    return (b.length > a.length && b.startsWith(a)) || (a.length > b.length && a.endsWith(b) && !a.startsWith(b));
+  }));
   for (const item of merged) if (!item.brand) item.brand = list.find((other) => other.brand && compact(other.company).startsWith(compact(item.company)) || compact(item.company).startsWith(compact(other.company)) && other.brand)?.brand || "";
   return { businesses: merged.filter((item) => compact(item.company).length >= 3), failures, sources };
 }
@@ -291,7 +298,7 @@ export async function collectHealthBureauNews(now, since, previousRecords = []) 
   // 已以新版（含附件）解析過的公告不重抓；舊版解析且內文提到名冊／附件者，分批重新解析（每次最多 HEALTH_REPARSE_LIMIT 篇）。
   const currentUrls = new Set(relayRecords.filter((item) => item.matchable !== false && item.parseVersion === HEALTH_PARSE_VERSION).map((item) => item.url));
   const legacyUrls = new Set(relayRecords.filter((item) => item.matchable !== false && item.parseVersion !== HEALTH_PARSE_VERSION).map((item) => item.url));
-  const reparseLimit = Math.max(0, Number(process.env.HEALTH_REPARSE_LIMIT || 250));
+  const reparseLimit = Math.max(0, Number(process.env.HEALTH_REPARSE_LIMIT || 600));
   const needsReparse = new Set(relayRecords.filter((item) => legacyUrls.has(item.url) && /名冊|名單|清冊|附件|附表|如附|詳如/.test(item.reason || "")).sort((a, b) => b.date.localeCompare(a.date)).map((item) => item.url).slice(0, reparseLimit));
   const freshList = [...new Map(listItems.filter((item) => !currentUrls.has(item.url) && (!legacyUrls.has(item.url) || needsReparse.has(item.url))).map((item) => [item.url, item])).values()];
   const detailResults = await mapConcurrent(freshList, 5, async (item) => withRetry(async () => parseHealthNewsWithAttachments(await fetchText(item.url), item)));

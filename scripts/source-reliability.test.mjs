@@ -127,7 +127,7 @@ test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片
   assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
   assert.ok(byCompany['滿大人餐飲有限公司']);
   assert.equal(byCompany['允鮮茗茶坊'].brand, 'I love tea 松山店');
-  assert.ok(records.every(r => r.matchable && r.parseVersion === 3 && r.company), '不再保留沒有業者的空白紀錄');
+  assert.ok(records.every(r => r.matchable && r.parseVersion === 4 && r.company), '不再保留沒有業者的空白紀錄');
 });
 test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不重複的業者', async () => {
   const { attachmentBusinesses } = await import('./update-health-news.mjs');
@@ -138,4 +138,8 @@ test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不
   assert.deepEqual(names, ['三德觀光大飯店股份有限公司', '台鋼漢堡王股份有限公司士林門市部', '春蘭新飲文化股份有限公司']);
   assert.equal(businesses.find(b => b.company.startsWith('台鋼')).brand, '漢堡王');
   assert.equal(businesses.find(b => b.company.startsWith('春蘭')).brand, '毛青茶室');
+});
+test('跨行合併黏到前一格文字時，去除前綴並保留乾淨名稱', async () => {
+  const { businessesFromText } = await import('./update-health-news.mjs');
+  assert.deepEqual(businessesFromText('已依食品安全衛生管理法第17茶金有限公司(市招：七盞茶江南店)', { wholeName: false }), [{ company: '茶金有限公司', brand: '七盞茶江南店' }]);
 });

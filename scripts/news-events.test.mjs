@@ -19,5 +19,6 @@ test("同網址只留一筆；不同媒體同事件合併為同一 eventId", () 
   const a = items.find((item) => item.source === "A報"); const b = items.find((item) => item.source === "B報"); const c = items.find((item) => item.source === "C報");
   assert.equal(a.eventId, b.eventId);
   assert.notEqual(a.eventId, c.eventId);
-  assert.equal(a.eventSources.length, 2);
+  assert.equal(a.eventSize, 2);
+  assert.equal(a.eventSources, undefined, "來源清單不重複寫入檔案");
 });

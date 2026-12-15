@@ -75,8 +75,8 @@ export function groupNewsEvents(items) {
   for (const members of groups.values()) {
     const ordered = [...members].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.canonicalUrl).localeCompare(String(b.canonicalUrl)));
     const eventId = createHash("sha256").update(ordered[0].canonicalUrl).digest("hex").slice(0, 12);
-    const eventSources = ordered.map((item) => ({ title: item.title, url: item.articleUrl || item.url, source: item.source || "", date: item.date }));
-    for (const item of members) result.push({ ...item, eventId, eventSize: members.length, eventSources: members.length > 1 ? eventSources : undefined });
+    // 來源清單不重複存在每篇新聞中（檔案會膨脹），網頁載入時依 eventId 組合。
+    for (const item of members) { const { eventSources: _drop, ...rest } = item; result.push({ ...rest, eventId, eventSize: members.length }); }
   }
   return result.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }

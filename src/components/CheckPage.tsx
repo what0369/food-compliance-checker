@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { analyzeWorkbook, FIELD_DEFS, type Mapping, type SheetReport } from "../lib/excel";
 import { checkRow, STATUS_ORDER, ADVISE_VERIFY } from "../lib/matching";
@@ -129,8 +129,12 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
     setManual(next); readWorkbook(workbook, next);
   }
 
+  const [queued, setQueued] = useState<{ rows: UploadRow[]; name: string } | null>(null);
+  // 資料載入完成後，自動執行載入期間按下的查核。
+  useEffect(() => { if (data && queued) { const job = queued; setQueued(null); run(job.rows, job.name); } }, [data, queued]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function run(target: UploadRow[], name: string) {
-    if (!data) { setError("資料仍在載入中，請稍候。"); return; }
+    if (!data) { setQueued({ rows: target, name }); setError(""); return; }
     setBusy(true); setError(""); setFilter("all");
     // 讓按鈕狀態先更新，再進行比對。
     window.setTimeout(() => {
@@ -182,7 +186,7 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
           <label htmlFor="quick-keyword">商品名、品牌、供應商名稱或簡稱</label>
           <div>
             <input id="quick-keyword" value={keyword} onChange={(event) => { setKeyword(event.target.value); setError(""); }} onKeyDown={(event) => event.key === "Enter" && !busy && runKeyword()} placeholder="例如：協發、老協珍、Olitalia" />
-            <button disabled={!keyword.trim() || busy || !data} onClick={runKeyword}>查核</button>
+            <button disabled={!keyword.trim() || busy} onClick={runKeyword}>{queued ? "等待中…" : "查核"}</button>
           </div>
           <small>簡稱或品牌相符只會列為候選，不會直接認定為同一法人、商品或批次。</small>
         </div>
@@ -202,13 +206,14 @@ export function CheckPage({ data, loading, onSubmitNews }: { data: SiteData | nu
             {(report.status === "needsMapping" || (report.status === "read" && report.ambiguous.length > 0)) && <SheetMapper key={JSON.stringify(manual[report.name] || {})} report={report} onApply={(mapping, headerRowIndex) => applyMapping(report.name, mapping, headerRowIndex)} />}
           </li>)}</ul>
         </details>}
+        {queued && <p className="progress">資料下載中，完成後會自動查核「{queued.name}」…</p>}
         {error && <p className="error">{error}</p>}
         <div className="upload-actions">
           <button className="text-btn" onClick={downloadTemplate}>↓ 下載簡易範本</button>
           <button className="text-btn" onClick={() => { setRows(SAMPLE_ROWS); setFileName("範例清單"); setReports([]); }}>使用範例資料</button>
         </div>
-        <button className="primary" disabled={!rows.length || busy || !data} onClick={() => run(rows, fileName)}>{busy ? <><span className="spinner" />查核中…</> : `批次查核${rows.length ? `（${rows.length} 筆）` : ""}`}</button>
-        <p className="privacy">{loading ? "資料載入中…" : "Excel 在瀏覽器本機解析，不上傳到 GitHub 或其他服務；查核結果只保存在此裝置。"}</p>
+        <button className="primary" disabled={!rows.length || busy} onClick={() => run(rows, fileName)}>{busy ? <><span className="spinner" />查核中…</> : `批次查核${rows.length ? `（${rows.length} 筆）` : ""}`}</button>
+        <p className="privacy">{loading ? "官方與新聞資料下載中（首次約數秒，之後使用快取）…" : "Excel 在瀏覽器本機解析，不上傳到 GitHub 或其他服務；查核結果只保存在此裝置。"}</p>
       </div>
     </section>
 

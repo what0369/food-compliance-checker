@@ -14,9 +14,11 @@ export type SiteData = {
 
 let cache: Promise<SiteData> | null = null;
 
-async function getJson<T>(name: string, fallback: T, errors: string[]): Promise<T> {
+/** manifest 很小，每次都向伺服器確認；其他資料檔以 manifest 的資料時間作為版本，資料沒更新就用瀏覽器快取。 */
+async function getJson<T>(name: string, fallback: T, errors: string[], version?: string): Promise<T> {
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}data/${name}`, { cache: "no-store" });
+    const url = `${import.meta.env.BASE_URL}data/${name}${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+    const response = await fetch(url, version ? {} : { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json() as T;
   } catch (error) {
@@ -29,20 +31,28 @@ export function loadSiteData(force = false) {
   if (!cache || force) {
     cache = (async () => {
       const errors: string[] = [];
-      const [manifest, official, local, news, manual, aliases] = await Promise.all([
-        getJson<Manifest | null>("manifest.json", null, errors),
-        getJson<Partial<SiteData["official"]>>("official.json", {}, errors),
-        getJson<Partial<SiteData["local"]>>("local-official.json", {}, errors),
-        getJson<Partial<SiteData["news"]>>("news.json", {}, errors),
-        getJson<Partial<SiteData["manual"]>>("manual-news.json", {}, errors),
-        getJson<{ items?: AliasEntry[] }>("aliases.json", {}, errors),
+      const manifest = await getJson<Manifest | null>("manifest.json", null, errors);
+      const version = manifest?.generatedAt || String(Date.now());
+      const [official, local, news, manual, aliases] = await Promise.all([
+        getJson<Partial<SiteData["official"]>>("official.json", {}, errors, version),
+        getJson<Partial<SiteData["local"]>>("local-official.json", {}, errors, version),
+        getJson<Partial<SiteData["news"]>>("news.json", {}, errors, version),
+        getJson<Partial<SiteData["manual"]>>("manual-news.json", {}, errors, version),
+        getJson<{ items?: AliasEntry[] }>("aliases.json", {}, errors, version),
       ]);
+      // 依 eventId 組合同一事件的各媒體來源。
+      const events = new Map<string, NewsItem[]>();
+      for (const item of news.items || []) if (item.eventId) events.set(item.eventId, [...(events.get(item.eventId) || []), item]);
+      const newsItems = (news.items || []).map((item) => {
+        const members = item.eventId ? events.get(item.eventId) || [] : [];
+        return members.length > 1 ? { ...item, eventSources: members.map((m) => ({ title: m.title, url: m.articleUrl || m.url, source: m.source, date: m.date })) } : item;
+      });
       const tagCentral = (items: OfficialItem[] | undefined, sourceId: string) => (items || []).map((item) => ({ ...item, layer: "central" as const, sourceId: item.sourceId || sourceId }));
       return {
         manifest,
         official: { ads: tagCentral(official.ads, "ads"), imports: tagCentral(official.imports, "imports").map((item) => ({ ...item, kind: item.kind === "不符合食品資訊" ? "邊境查驗不合格" : item.kind, importItem: item.importItem || item.product })), recalls: tagCentral(official.recalls, "recalls"), sources: official.sources || [], updatedAt: official.updatedAt || "" },
         local: { records: (local.records || []).map((item) => ({ ...item, layer: "local" as const })), sources: local.sources || [], cities: local.cities || [], updatedAt: local.updatedAt || "" },
-        news: { items: news.items || [], updatedAt: news.updatedAt || "", status: news.status, eventCount: news.eventCount },
+        news: { items: newsItems, updatedAt: news.updatedAt || "", status: news.status, eventCount: news.eventCount },
         manual: { items: (manual.items || []).map((item) => ({ ...item, manual: true })), updatedAt: manual.updatedAt || "" },
         aliases: aliases.items || [],
         loadErrors: errors,

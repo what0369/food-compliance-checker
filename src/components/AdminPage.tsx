@@ -26,6 +26,8 @@ export function AdminPage({ onExit }: { onExit: () => void }) {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [runUrl, setRunUrl] = useState("");
+  // 內建瀏覽器會自動取消 window.confirm，改用頁面內確認。
+  const [confirming, setConfirming] = useState<"approve" | "reject" | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const client = () => createReviewClient(token.trim());
@@ -43,7 +45,7 @@ export function AdminPage({ onExit }: { onExit: () => void }) {
   async function approve() {
     const chosen = issues.filter((issue) => selected.includes(issue.number));
     if (!chosen.length) { setError("請先勾選案件。"); return; }
-    if (!window.confirm(`確定已核對原文，並核准 ${chosen.length} 件？\n\n${chosen.map((issue) => `#${issue.number} ${issue.title}`).join("\n")}`)) return;
+    setConfirming(null);
     setBusy(true); setError(""); setRunUrl("");
     try {
       const startedAt = await client().approve(chosen.map((issue) => issue.number));
@@ -68,7 +70,7 @@ export function AdminPage({ onExit }: { onExit: () => void }) {
   async function reject() {
     const chosen = issues.filter((issue) => selected.includes(issue.number));
     if (!chosen.length) { setError("請先勾選案件。"); return; }
-    if (!window.confirm(`確定拒絕並關閉 ${chosen.length} 件？拒絕不會寫入資料，也不會重新發布網站。`)) return;
+    setConfirming(null);
     setBusy(true); setError("");
     const failed: string[] = [];
     for (const issue of chosen) {
@@ -122,8 +124,14 @@ export function AdminPage({ onExit }: { onExit: () => void }) {
       {issues.length > 0 && <div className="admin-approve-bar">
         <div className="admin-selection-summary"><b>{selected.length ? `已選 ${selected.length} 件` : "請勾選案件"}</b><small>核准才寫入共用資料並發布；拒絕不寫入、不發布。</small></div>
         <label className="admin-reject-reason">拒絕原因（選填）<input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="例如：非食品事件、重複提交" /></label>
-        <button className="admin-reject" disabled={!selected.length || busy} onClick={reject}>拒絕並關閉</button>
-        <button className="primary" disabled={!selected.length || busy} onClick={approve}>{busy ? "處理中…" : "核准並發布"}</button>
+        <button className="admin-reject" disabled={!selected.length || busy} onClick={() => setConfirming("reject")}>拒絕並關閉</button>
+        <button className="primary" disabled={!selected.length || busy} onClick={() => setConfirming("approve")}>{busy ? "處理中…" : "核准並發布"}</button>
+      </div>}
+      {confirming && <div className="admin-confirm" role="alertdialog" aria-label="確認審核">
+        <strong>{confirming === "approve" ? `確定已核對原文，並核准以下 ${selected.length} 件？核准後會寫入共用資料並重新發布網站。` : `確定拒絕並關閉以下 ${selected.length} 件？拒絕不會寫入資料，也不會重新發布網站。`}</strong>
+        <ul>{issues.filter((issue) => selected.includes(issue.number)).map((issue) => <li key={issue.number}>#{issue.number} {issue.title}</li>)}</ul>
+        {confirming === "reject" && <p>拒絕原因：{reason.trim() || "（未填寫）"}</p>}
+        <div><button className="secondary" onClick={() => setConfirming(null)}>取消</button><button className={confirming === "approve" ? "primary" : "admin-reject"} onClick={confirming === "approve" ? approve : reject}>{confirming === "approve" ? "確認核准" : "確認拒絕"}</button></div>
       </div>}
       <p className="github-note">核准由 GitHub Actions「核准待審案件」流程執行，流程會再次確認觸發者是管理者，並在同一流程完成發布與正式站核對。<a href={ACTIONS_URL} target="_blank" rel="noreferrer">GitHub Actions ↗</a></p>
     </>}

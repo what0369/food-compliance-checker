@@ -7,7 +7,7 @@ function ResultBox({ result }: { result: SubmitResult | null }) {
   const tone = result.status === "created" ? "ok" : result.status === "existing" || result.status === "pending" ? "info" : "error";
   return <div className={`submit-result ${tone}`} role="status">
     <b>{result.status === "created" ? "已送出，進入待審" : result.status === "existing" ? "已有紀錄" : result.status === "pending" ? "已有待審案件" : result.ok ? "已送出" : "未送出"}</b>
-    <span>{result.message}{result.issueNumber ? `（案件 #${result.issueNumber}）` : ""}</span>
+    <span>{result.message}{result.issueNumber && !result.message.includes(`#${result.issueNumber}`) ? `（案件 #${result.issueNumber}）` : ""}</span>
   </div>;
 }
 

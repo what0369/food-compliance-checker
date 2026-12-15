@@ -510,3 +510,6 @@ footer { min-height:65px; padding:0 clamp(22px,5vw,72px); display:flex; align-it
   .suggestion div { grid-template-columns:1fr; }
 }
 @media (max-width:430px) { .local-count-panel.four, .mapper-grid, .admin-inline .admin-login { grid-template-columns:1fr; } }
+.admin-confirm { margin-top:12px; padding:16px; display:grid; gap:8px; background:#fff8ea; border:2px solid #e8c77a; border-radius:12px; font-size:12px; }
+.admin-confirm ul { margin:0; padding-left:18px; } .admin-confirm p { margin:0; }
+.admin-confirm div { display:flex; gap:10px; justify-content:flex-end; } .admin-confirm .primary { width:auto; padding:0 18px; }

@@ -1,4 +1,10 @@
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { createRequire } from "node:module";
+import { dirname, join as joinPath } from "node:path";
+
+// 中文 PDF 常用 CJK 字型，需要 CMap 對照表才讀得出文字（否則整份會被誤判為掃描檔）。
+const PDFJS_DIR = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+const PDF_OPTIONS = { cMapUrl: `${joinPath(PDFJS_DIR, "cmaps")}/`, cMapPacked: true, standardFontDataUrl: `${joinPath(PDFJS_DIR, "standard_fonts")}/` };
 import { readSource, SourceError, failureInfo, failureSummary } from './source-fetch.mjs';
 
 const NEW_TAIPEI_API = "https://data.ntpc.gov.tw/api/datasets/078cb722-15ac-4e1e-b541-e75bfe0aa440/json?page=0&size=10000";
@@ -136,7 +142,7 @@ export async function extractPdfItems(url) {
   const data = await readSource(url, { timeout: 30_000, binary: true });
   if (data.byteLength > 25 * 1024 * 1024) throw new SourceError('attachment', "PDF 超過 25 MB 上限");
   let document;
-  try { document = await getDocument({ data, disableWorker: true, isEvalSupported: false }).promise; }
+  try { document = await getDocument({ data, disableWorker: true, isEvalSupported: false, ...PDF_OPTIONS }).promise; }
   catch { throw new SourceError('attachment', '附件不是可讀取的 PDF'); }
   const pages = [];
   try {

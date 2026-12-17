@@ -1,0 +1,25 @@
+name: 診斷名冊 PDF（維護用）
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: PDF 網址（以空白分隔）
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/diagnose-pdf.mjs ${{ inputs.urls }}

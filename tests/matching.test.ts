@@ -105,3 +105,12 @@ describe("新聞事件合併", () => {
     expect(result.evidence[0].otherSources).toHaveLength(1);
   });
 });
+
+describe("名冊業者查詢", () => {
+  it("查「御華興」可找到販售業者，查「好好傳統粿店」可找到來源廠商", () => {
+    const items = [record({ product: "發粿", company: "御華興食品股份有限公司饒河分公司", manufacturer: "好好傳統粿店", reason: "玫瑰紅B陽性" })];
+    expect(checkRow(row({ keyword: "御華興" }), items, []).evidence).toHaveLength(1);
+    expect(checkRow(row({ keyword: "好好傳統粿店" }), items, []).evidence).toHaveLength(1);
+    expect(checkRow(row({ product: "發粿", supplier: "御華興" }), items, []).status).toBe("同商品，批次不明或不同");
+  });
+});

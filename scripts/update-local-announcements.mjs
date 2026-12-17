@@ -131,7 +131,8 @@ export function recordsFromDocument(body, metadata) {
   });
 }
 
-export async function extractPdfText(url) {
+/** 讀出 PDF 每頁文字的位置（x、y、寬度），供表格欄位重建使用。 */
+export async function extractPdfItems(url) {
   const data = await readSource(url, { timeout: 30_000, binary: true });
   if (data.byteLength > 25 * 1024 * 1024) throw new SourceError('attachment', "PDF 超過 25 MB 上限");
   let document;
@@ -140,27 +141,81 @@ export async function extractPdfText(url) {
   const pages = [];
   try {
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      const page = await document.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const lines = new Map();
-      for (const item of content.items) {
-        if (!("str" in item)) continue;
-        const y = Math.round(item.transform?.[5] || 0);
-        const x = item.transform?.[4] || 0;
-        const line = lines.get(y) || [];
-        line.push({ x, width: item.width || 0, value: item.str }); lines.set(y, line);
+      const content = await (await document.getPage(pageNumber)).getTextContent();
+      pages.push(content.items.filter((item) => "str" in item && String(item.str).trim()).map((item) => ({ x: item.transform?.[4] || 0, y: Math.round(item.transform?.[5] || 0), width: item.width || 0, value: item.str })));
+    }
+  } catch { throw new SourceError('attachment', 'PDF 文字解析失敗'); }
+  finally { await document.destroy(); }
+  if (!pages.some((page) => page.length)) throw new SourceError('attachment', 'PDF 沒有可讀文字，需人工確認或文字辨識');
+  return pages;
+}
+
+const HEADER_KEYS = /編號|序號|項次|日期|檢體|產品|品名|樣品|類別|抽驗地點|地點|販售|業者|廠商|製造|來源|地址|判定|結果|原因|處辦|處理|處置|規格|有效|批號/;
+
+/**
+ * 依欄位位置重建表格：找出表頭列，以表頭儲存格的中心點劃分欄位；
+ * 編號欄出現數字時開始新的一列，跨行的儲存格文字接回同一格。
+ */
+export function tableFromPdfItems(pages) {
+  const rows = [];
+  for (const items of pages) {
+    const byY = new Map();
+    for (const item of items) byY.set(item.y, [...(byY.get(item.y) || []), item]);
+    const lines = [...byY.entries()].sort((a, b) => b[0] - a[0]).map(([y, line]) => {
+      const ordered = line.sort((a, b) => a.x - b.x);
+      const cells = [];
+      for (const item of ordered) {
+        const last = cells.at(-1);
+        if (last && item.x - last.end <= 12) { last.value += item.value; last.end = item.x + item.width; }
+        else cells.push({ start: item.x, end: item.x + item.width, value: item.value });
       }
-      pages.push([...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, line]) => {
+      // 表頭用合併後的儲存格；資料列逐字塊分欄，避免相鄰窄欄位被併成一格。
+      return { y, cells: cells.map((cell) => ({ ...cell, value: text(cell.value), center: (cell.start + cell.end) / 2 })), pieces: ordered.map((item) => ({ value: text(item.value), center: item.x + Math.min(item.width, 40) / 2 })) };
+    });
+    const headerIndex = lines.findIndex((line) => line.cells.filter((cell) => HEADER_KEYS.test(cell.value) && cell.value.length <= 14).length >= 3);
+    if (headerIndex < 0) continue;
+    // 表頭也可能折成兩行（例如「來源廠商」「及地址」），把緊接的下一行併入表頭。
+    const header = lines[headerIndex].cells.map((cell) => ({ ...cell }));
+    let start = headerIndex + 1;
+    const next = lines[start];
+    if (next && Math.abs(next.y - lines[headerIndex].y) < 18 && !next.cells.some((cell) => /^\d+$/.test(cell.value))) {
+      for (const cell of next.cells) { const target = header.reduce((best, h) => Math.abs(h.center - cell.center) < Math.abs(best.center - cell.center) ? h : best); target.value += cell.value; }
+      start += 1;
+    }
+    const names = header.map((cell) => cell.value);
+    const columnOf = (center) => header.reduce((best, cell, index) => Math.abs(cell.center - center) < Math.abs(header[best].center - center) ? index : best, 0);
+    let current = null;
+    for (const line of lines.slice(start)) {
+      const values = names.map(() => "");
+      for (const piece of line.pieces) { if (!piece.value) continue; const column = columnOf(piece.center); values[column] = values[column] ? `${values[column]}${/[A-Za-z0-9]$/.test(values[column]) && /^[A-Za-z0-9]/.test(piece.value) ? " " : ""}${piece.value}` : piece.value; }
+      if (/^\d{1,4}$/.test(values[0]) || !current) {
+        if (!values.some(Boolean)) continue;
+        current = Object.fromEntries(names.map((name, index) => [name, values[index]]));
+        rows.push(current);
+      } else {
+        names.forEach((name, index) => { if (values[index]) current[name] = `${current[name]}${/[A-Za-z0-9]$/.test(current[name]) && /^[A-Za-z0-9]/.test(values[index]) ? " " : ""}${values[index]}`; });
+      }
+    }
+  }
+  return rows;
+}
+
+export async function extractPdfText(url) {
+  const pages = (await extractPdfItems(url)).map((items) => {
+      const lines = new Map();
+      for (const item of items) {
+        const line = lines.get(item.y) || [];
+        line.push({ x: item.x, width: item.width, value: item.value }); lines.set(item.y, line);
+      }
+      return [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, line]) => {
         const ordered = line.sort((a, b) => a.x - b.x);
         return ordered.reduce((result, item, index) => {
           if (!index) return item.value;
           const previous = ordered[index - 1]; const gap = item.x - (previous.x + previous.width);
           return `${result}${gap <= 2 ? "" : gap <= 12 ? " " : " | "}${item.value}`;
         }, "");
-      }).join("\n"));
-    }
-  } catch { throw new SourceError('attachment', 'PDF 文字解析失敗'); }
-  finally { await document.destroy(); }
+      }).join("\n");
+  });
   const body = pages.join("\n\f\n");
   if (!body.trim()) throw new SourceError('attachment', 'PDF 沒有可讀文字，需人工確認或文字辨識');
   return body;

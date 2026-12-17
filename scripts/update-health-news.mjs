@@ -1,7 +1,7 @@
-import { extractPdfText } from "./update-local-announcements.mjs";
+import { extractPdfItems, extractPdfText, tableFromPdfItems } from "./update-local-announcements.mjs";
 const LIST_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
 const SOURCE_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
-export const HEALTH_PARSE_VERSION = 4;
+export const HEALTH_PARSE_VERSION = 5;
 const RISK_TERMS = ["不合格", "不符", "違規", "超標", "下架", "回收", "裁罰", "處分", "開罰", "重罰", "問題", "異常", "查獲", "停售", "停止使用", "受影響", "流向", "自主通報"];
 
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -157,12 +157,38 @@ export function businessesFromText(value, { wholeName = true } = {}) {
   return results;
 }
 
+const pickColumn = (row, pattern, exclude) => { const key = Object.keys(row).find((name) => pattern.test(name) && !(exclude && exclude.test(name))); return key ? text(row[key]) : ""; };
+const ADDRESS = /(?:[\/／]|(?:臺|台)?(?:北|中|南|東)?(?:[\p{Script=Han}]{1,2})[縣市](?:[\p{Script=Han}]{1,3}[區鄉鎮市])[\p{Script=Han}\d]).*$/u;
+
+/** 名冊表格的一列轉成業者紀錄：抽驗地點（販售者）、來源廠商（製造／供應者）、檢體名稱、不符原因、後續處辦。 */
+export function businessesFromTableRows(rows, attachment) {
+  const results = [];
+  for (const row of rows) {
+    const verdict = pickColumn(row, /判定|結果/, /原因/);
+    if (verdict && /^(?:符合|合格)/.test(verdict)) continue;
+    const product = pickColumn(row, /檢體|產品名稱|品名|樣品/, /類別/);
+    const seller = pickColumn(row, /抽驗地點|抽驗場所|販售|販賣|業者名稱|商號|店名/, /地址$/);
+    const source = pickColumn(row, /來源|製造|供應|進口/);
+    const reason = pickColumn(row, /原因|不符規定|不合格項目|檢驗結果/);
+    const action = pickColumn(row, /處辦|處理|處置|後續/);
+    const clean = (value) => {
+      const brand = value.match(/[（(]\s*市招\s*[:：]\s*([^)）]{1,30})[)）]/)?.[1] || "";
+      return { name: text(value.replace(/[（(]\s*市招[^)）]*[)）]/, "").replace(ADDRESS, "")), brand: text(brand) };
+    };
+    const a = clean(seller); const b = clean(source);
+    const company = a.name || b.name;
+    if (!company || company.length < 2) continue;
+    results.push({ company, brand: a.brand || b.brand, manufacturer: a.name && b.name && b.name !== a.name ? b.name : "", product, reason, action, attachmentUrl: attachment.url, evidence: `${attachment.name}：${[product, seller, source, reason, action].filter(Boolean).join("｜").slice(0, 300)}` });
+  }
+  return results;
+}
+
 export function isNoncompliantList(name) {
   return /名冊|名單|清冊|一覽表|附表/.test(name) && NONCOMPLIANT.test(name);
 }
 
 /** 讀取附件：不符合規定名冊 PDF 取文字；其他附件（照片等）只用檔名。 */
-export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfText) {
+export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfText, readPdfItems = extractPdfItems) {
   const attachments = healthNewsAttachments(html, pageUrl);
   const businesses = []; const failures = []; const sources = [];
   for (const attachment of attachments) {
@@ -171,6 +197,11 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
     if (fromName.length) { businesses.push(...fromName.map((item) => ({ ...item, attachmentUrl: attachment.url, evidence: `附件：${attachment.name}` }))); sources.push(attachment.url); }
     if (isNoncompliantList(attachment.name) && /\.pdf$/i.test(attachment.name)) {
       try {
+        // 先依欄位位置重建表格；讀不出表格時再用逐行文字比對。
+        let tableRows = [];
+        try { tableRows = readPdfItems ? tableFromPdfItems(await readPdfItems(attachment.url)) : []; } catch { tableRows = []; }
+        const fromTable = businessesFromTableRows(tableRows, attachment);
+        if (fromTable.length) { businesses.push(...fromTable); sources.push(attachment.url); continue; }
         const pdf = await readPdf(attachment.url);
         sources.push(attachment.url);
         // 表格儲存格常跨行，先合併換行再找「公司(市招：X)」，再逐列找有公司字尾的名稱。
@@ -187,7 +218,8 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
     const key = compact(item.company);
     if (!key) continue;
     const current = unique.get(key);
-    unique.set(key, { ...item, brand: item.brand || current?.brand || "", evidence: current?.evidence && current.evidence.length > item.evidence.length ? current.evidence : item.evidence });
+    const filled = Object.fromEntries(Object.entries(item).filter(([, value]) => value));
+    unique.set(key, { ...current, ...filled, brand: item.brand || current?.brand || "", evidence: current?.evidence && current.evidence.length > item.evidence.length ? current.evidence : item.evidence });
   }
   // 同一業者的長短名稱（「台鋼漢堡王股份有限公司」與「…士林門市部」）合併為較完整者，市招沿用。
   const list = [...unique.values()];
@@ -234,18 +266,20 @@ export function parseHealthNewsDetail(html, fallback) {
 }
 
 /** 內文加上附件：附件列出的業者各自成為一筆可比對紀錄（品牌＝市招）。 */
-export async function parseHealthNewsWithAttachments(html, fallback, readPdf = extractPdfText) {
+export async function parseHealthNewsWithAttachments(html, fallback, readPdf = extractPdfText, readPdfItems = extractPdfItems) {
   const records = parseHealthNewsDetail(html, fallback);
   const base = records[0];
   if (!base || base.matchable === false) return records.map((item) => ({ ...item, parseVersion: HEALTH_PARSE_VERSION }));
-  const { businesses, failures } = await attachmentBusinesses(html, fallback.url, readPdf);
+  const { businesses, failures } = await attachmentBusinesses(html, fallback.url, readPdf, readPdfItems);
   const known = new Set(records.map((item) => compact(item.company)).filter(Boolean));
   const extra = businesses.filter((item) => !known.has(compact(item.company))).map((item) => ({
     ...base,
     company: item.company,
     brand: item.brand,
-    product: base.media || base.product,
-    reason: `${item.evidence}｜${String(base.reason || "").slice(0, 400)}`,
+    manufacturer: item.manufacturer || "",
+    product: item.product || base.media || base.product,
+    reason: item.reason ? `${item.reason}｜${item.evidence}` : `${item.evidence}｜${String(base.reason || "").slice(0, 400)}`,
+    action: item.action || base.action || "",
     attachmentUrl: item.attachmentUrl,
     fromAttachment: true,
   }));

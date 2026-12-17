@@ -127,7 +127,7 @@ test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片
   assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
   assert.ok(byCompany['滿大人餐飲有限公司']);
   assert.equal(byCompany['允鮮茗茶坊'].brand, 'I love tea 松山店');
-  assert.ok(records.every(r => r.matchable && r.parseVersion === 4 && r.company), '不再保留沒有業者的空白紀錄');
+  assert.ok(records.every(r => r.matchable && r.parseVersion === 5 && r.company), '不再保留沒有業者的空白紀錄');
 });
 test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不重複的業者', async () => {
   const { attachmentBusinesses } = await import('./update-health-news.mjs');
@@ -142,4 +142,31 @@ test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不
 test('跨行合併黏到前一格文字時，去除前綴並保留乾淨名稱', async () => {
   const { businessesFromText } = await import('./update-health-news.mjs');
   assert.deepEqual(businessesFromText('已依食品安全衛生管理法第17茶金有限公司(市招：七盞茶江南店)', { wholeName: false }), [{ company: '茶金有限公司', brand: '七盞茶江南店' }]);
+});
+test('名冊 PDF 依欄位位置重建表格：跨行儲存格接回，取得販售者、來源廠商、商品與原因（御華興案例）', async () => {
+  const { tableFromPdfItems } = await import('./update-local-announcements.mjs');
+  const { parseHealthNewsWithAttachments } = await import('./update-health-news.mjs');
+  const cell = (x, y, value) => ({ x, y, width: value.length * 9, value });
+  // 模擬窄欄位：公司名稱與地址被折成多行
+  const page = [
+    cell(20, 700, '編號'), cell(60, 700, '抽驗日期'), cell(130, 700, '檢體名稱'), cell(200, 700, '產品類別'), cell(270, 700, '抽驗地點'), cell(380, 700, '來源廠商'), cell(490, 700, '判定結果'), cell(560, 700, '不符規定原因'), cell(680, 700, '後續處辦'),
+    cell(380, 688, '及地址'),
+    cell(22, 660, '1'), cell(60, 660, '115/06/25'), cell(130, 660, '發粿'), cell(200, 660, '糕粿'), cell(265, 660, '御華興食品股'), cell(375, 660, '好好傳統粿店/'), cell(490, 660, '不符規定'), cell(560, 660, '玫瑰紅B陽性'), cell(670, 660, '同批產品下架'),
+    cell(265, 648, '份有限公司饒'), cell(375, 648, '臺北市松山區'), cell(670, 648, '並移送地檢署'),
+    cell(265, 636, '河分公司'), cell(375, 636, '新東街51巷'),
+  ];
+  const rows = tableFromPdfItems([page]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]['抽驗地點'], '御華興食品股份有限公司饒河分公司');
+  assert.equal(rows[0]['來源廠商及地址'], '好好傳統粿店/臺北市松山區新東街51巷');
+  const link = (id, name) => `<a href="/tc/includes/GetFile.ashx?id=${id}" title="${name}(另開新視窗)">${name}</a>`;
+  const html = '<span class="fdtitle">臺北市政府衛生局公布 115年度中元祭祀食品抽驗結果</span><h3 class="dataTitle">發布日期：2026/08/17 | 發布單位：臺北市政府衛生局</h3><div class="edit marginBot"><p>抽驗共計30件，結果1件發粿檢出玫瑰紅B，不符合規定（詳見抽驗名冊），移請地檢署偵辦。</p></div>'
+    + link('t409098', '臺北市政府衛生局115年中元祭祀食品抽驗符合規定名冊.pdf') + link('t409099', '臺北市政府衛生局115年中元祭祀食品抽驗不符合規定名冊.pdf');
+  const records = await parseHealthNewsWithAttachments(html, { url: 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?mid=267&id=t634598', title: '', date: '2026-08-17', authority: '臺北市政府衛生局' }, async () => { throw new Error('不應改用逐行文字'); }, async () => [page]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].company, '御華興食品股份有限公司饒河分公司');
+  assert.equal(records[0].manufacturer, '好好傳統粿店');
+  assert.equal(records[0].product, '發粿');
+  assert.match(records[0].reason, /玫瑰紅B/);
+  assert.match(records[0].action, /下架/);
 });

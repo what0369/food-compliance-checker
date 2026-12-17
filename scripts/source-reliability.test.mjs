@@ -189,3 +189,18 @@ test('真實名冊 PDF 座標（臺北市114年第2波飲冰品）：序號垂�
   assert.match(businesses[0].reason, /腸桿菌科/);
   assert.match(businesses[0].action, /裁處/);
 });
+test('真實名冊 PDF 座標（臺北市115年中元祭祀食品）：三行表頭疊合，取得御華興與好好傳統粿店', async () => {
+  const { tableFromPdfItems } = await import('./update-local-announcements.mjs');
+  const { businessesFromTableRows } = await import('./update-health-news.mjs');
+  const { readFile } = await import('node:fs/promises');
+  const items = JSON.parse(await readFile(new URL('./fixtures-taipei-ghost-festival.json', import.meta.url), 'utf8'));
+  const rows = tableFromPdfItems([items]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(Object.keys(rows[0]), ['編號', '抽驗日期', '檢體名稱', '產品類別', '抽驗地點', '來源廠商及地址', '判定結果', '不符規定原因', '後續處辦']);
+  const [business] = businessesFromTableRows(rows, { url: 'u', name: '不符合規定名冊.pdf' });
+  assert.equal(business.company, '御華興食品股份有限公司饒河門市部');
+  assert.equal(business.manufacturer, '好好傳統粿店');
+  assert.equal(business.product, '發粿');
+  assert.match(business.reason, /玫瑰紅 ?B/);
+  assert.match(business.action, /下架同批/);
+});

@@ -202,7 +202,7 @@ function groupLines(items, tolerance = 2) {
     const cells = [];
     for (const item of ordered) {
       const last = cells.at(-1);
-      if (last && item.x - last.end <= 12) { last.value += item.value; last.end = item.x + item.width; }
+      if (last && item.x - last.end <= 4) { last.value += item.value; last.end = item.x + item.width; }
       else cells.push({ start: item.x, end: item.x + item.width, value: item.value });
     }
     return { y: line.y, items: ordered, cells: cells.map((cell) => ({ ...cell, value: text(cell.value), center: (cell.start + cell.end) / 2 })) };
@@ -219,15 +219,25 @@ export function tableFromPdfItems(pages, { tolerance = 2 } = {}) {
   const rows = [];
   for (const items of pages) {
     const lines = groupLines(items, tolerance);
-    const headerIndex = lines.findIndex((line) => line.cells.filter((cell) => HEADER_KEYS.test(cell.value) && cell.value.length <= 14).length >= 3);
+    // 表頭可能折成多行（「來源廠商及地／址」「判定結／果」）：從第一個含欄名的行開始，
+    // 連續收集短字、無數字的行，再依水平重疊把上下的字疊成完整欄名。
+    const headerIndex = lines.findIndex((line) => line.cells.filter((cell) => HEADER_KEYS.test(cell.value) && cell.value.length <= 14).length >= 2);
     if (headerIndex < 0) continue;
-    const header = lines[headerIndex].cells.map((cell) => ({ ...cell }));
     let start = headerIndex + 1;
-    const next = lines[start];
-    if (next && Math.abs(next.y - lines[headerIndex].y) < 14 && next.cells.every((cell) => !/^\d+$/.test(cell.value)) && next.cells.every((cell) => cell.value.length <= 8)) {
-      for (const cell of next.cells) { const target = header.reduce((best, h) => Math.abs(h.center - cell.center) < Math.abs(best.center - cell.center) ? h : best); target.value += cell.value; }
-      start += 1;
+    while (start < lines.length && lines[start - 1].y - lines[start].y <= 14 && lines[start].cells.every((cell) => cell.value.length <= 8 && !/\d/.test(cell.value))) start += 1;
+    const headerCells = lines.slice(headerIndex, start).flatMap((line, order) => line.cells.map((cell) => ({ ...cell, order }))).sort((a, b) => a.start - b.start);
+    const header = [];
+    for (const cell of headerCells) {
+      const column = header.find((h) => cell.start < h.end - 1 && cell.end > h.start + 1);
+      if (column) { column.parts.push(cell); column.start = Math.min(column.start, cell.start); column.end = Math.max(column.end, cell.end); }
+      else header.push({ start: cell.start, end: cell.end, parts: [cell] });
     }
+    for (const column of header) {
+      column.value = column.parts.sort((a, b) => a.order - b.order || a.start - b.start).map((part) => part.value).join("");
+      column.center = (column.start + column.end) / 2;
+    }
+    header.sort((a, b) => a.center - b.center);
+    if (header.filter((column) => HEADER_KEYS.test(column.value)).length < 3) continue;
     const body = lines.slice(start);
     const names = header.map((cell) => cell.value);
     // 欄位左邊界：每個表頭中心點左側最近的資料儲存格起點；找不到時用表頭起點。

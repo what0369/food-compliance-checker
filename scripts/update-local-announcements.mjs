@@ -146,55 +146,111 @@ export async function extractPdfItems(url) {
     }
   } catch { throw new SourceError('attachment', 'PDF 文字解析失敗'); }
   finally { await document.destroy(); }
-  if (!pages.some((page) => page.length)) throw new SourceError('attachment', 'PDF 沒有可讀文字，需人工確認或文字辨識');
+  const textLength = pages.reduce((sum, page) => sum + page.reduce((n, item) => n + String(item.value).trim().length, 0), 0);
+  if (textLength < 20 * pages.length) {
+    // 掃描檔：有安裝 Tesseract（GitHub Actions 每日更新會安裝）時改用中文文字辨識。
+    const ocr = await ocrPdfItems(data).catch(() => null);
+    if (ocr?.some((page) => page.length)) return Object.assign(ocr, { ocr: true });
+    throw new SourceError('attachment', 'PDF 為掃描影像，無法辨識文字，需人工確認');
+  }
   return pages;
+}
+
+/** 以 pdftoppm 轉成 300dpi 圖片，再用 Tesseract（繁體中文）取得每個字詞的位置；座標換算成 PDF 點數。 */
+export async function ocrPdfItems(data) {
+  const { execFile } = await import("node:child_process");
+  const { mkdtemp, writeFile, readdir, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const run = (command, args) => new Promise((resolve, reject) => execFile(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 120_000 }, (error, stdout) => error ? reject(error) : resolve(stdout)));
+  const dir = await mkdtemp(join(tmpdir(), "fcc-ocr-"));
+  try {
+    await writeFile(join(dir, "in.pdf"), Buffer.from(data));
+    await run("pdftoppm", ["-r", "300", "-l", "6", "-png", join(dir, "in.pdf"), join(dir, "page")]);
+    const images = (await readdir(dir)).filter((name) => name.endsWith(".png")).sort();
+    const scale = 300 / 72;
+    const pages = [];
+    for (const image of images) {
+      const tsv = await run("tesseract", [join(dir, image), "stdout", "-l", "chi_tra+eng", "--psm", "6", "tsv"]);
+      const rows = String(tsv).split("\n").slice(1).map((line) => line.split("\t")).filter((cols) => cols.length >= 12 && cols[0] === "5" && Number(cols[10]) >= 30 && cols[11].trim());
+      const height = Math.max(...rows.map((cols) => Number(cols[7]) + Number(cols[9])), 1);
+      pages.push(rows.map((cols) => ({ x: Number(cols[6]) / scale, y: Math.round((height - Number(cols[7]) - Number(cols[9]) / 2) / scale), width: Number(cols[8]) / scale, value: cols[11].trim() })));
+    }
+    return pages;
+  } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
 const HEADER_KEYS = /編號|序號|項次|日期|檢體|產品|品名|樣品|類別|抽驗地點|地點|販售|業者|廠商|製造|來源|地址|判定|結果|原因|處辦|處理|處置|規格|有效|批號/;
 
+/** 依 y 座標分行（容許些微高低差，OCR 時尤其需要）。 */
+function groupLines(items, tolerance = 2) {
+  const sorted = [...items].sort((a, b) => b.y - a.y);
+  const lines = [];
+  for (const item of sorted) {
+    const line = lines.at(-1);
+    if (line && Math.abs(line.y - item.y) <= tolerance) line.items.push(item);
+    else lines.push({ y: item.y, items: [item] });
+  }
+  return lines.map((line) => {
+    const ordered = line.items.sort((a, b) => a.x - b.x);
+    const cells = [];
+    for (const item of ordered) {
+      const last = cells.at(-1);
+      if (last && item.x - last.end <= 12) { last.value += item.value; last.end = item.x + item.width; }
+      else cells.push({ start: item.x, end: item.x + item.width, value: item.value });
+    }
+    return { y: line.y, items: ordered, cells: cells.map((cell) => ({ ...cell, value: text(cell.value), center: (cell.start + cell.end) / 2 })) };
+  });
+}
+
 /**
- * 依欄位位置重建表格：找出表頭列，以表頭儲存格的中心點劃分欄位；
- * 編號欄出現數字時開始新的一列，跨行的儲存格文字接回同一格。
+ * 依欄位位置重建表格：
+ * - 表頭：含 3 個以上常見欄名的一行（下一行若是表頭折行也併入）。
+ * - 欄位左邊界：表頭置中、內容靠左，所以用資料儲存格實際的起點來定邊界。
+ * - 列：編號欄的數字常垂直置中，以數字所在高度為該列中心，上下文字歸到最近的一列。
  */
-export function tableFromPdfItems(pages) {
+export function tableFromPdfItems(pages, { tolerance = 2 } = {}) {
   const rows = [];
   for (const items of pages) {
-    const byY = new Map();
-    for (const item of items) byY.set(item.y, [...(byY.get(item.y) || []), item]);
-    const lines = [...byY.entries()].sort((a, b) => b[0] - a[0]).map(([y, line]) => {
-      const ordered = line.sort((a, b) => a.x - b.x);
-      const cells = [];
-      for (const item of ordered) {
-        const last = cells.at(-1);
-        if (last && item.x - last.end <= 12) { last.value += item.value; last.end = item.x + item.width; }
-        else cells.push({ start: item.x, end: item.x + item.width, value: item.value });
-      }
-      // 表頭用合併後的儲存格；資料列逐字塊分欄，避免相鄰窄欄位被併成一格。
-      return { y, cells: cells.map((cell) => ({ ...cell, value: text(cell.value), center: (cell.start + cell.end) / 2 })), pieces: ordered.map((item) => ({ value: text(item.value), center: item.x + Math.min(item.width, 40) / 2 })) };
-    });
+    const lines = groupLines(items, tolerance);
     const headerIndex = lines.findIndex((line) => line.cells.filter((cell) => HEADER_KEYS.test(cell.value) && cell.value.length <= 14).length >= 3);
     if (headerIndex < 0) continue;
-    // 表頭也可能折成兩行（例如「來源廠商」「及地址」），把緊接的下一行併入表頭。
     const header = lines[headerIndex].cells.map((cell) => ({ ...cell }));
     let start = headerIndex + 1;
     const next = lines[start];
-    if (next && Math.abs(next.y - lines[headerIndex].y) < 18 && !next.cells.some((cell) => /^\d+$/.test(cell.value))) {
+    if (next && Math.abs(next.y - lines[headerIndex].y) < 14 && next.cells.every((cell) => !/^\d+$/.test(cell.value)) && next.cells.every((cell) => cell.value.length <= 8)) {
       for (const cell of next.cells) { const target = header.reduce((best, h) => Math.abs(h.center - cell.center) < Math.abs(best.center - cell.center) ? h : best); target.value += cell.value; }
       start += 1;
     }
+    const body = lines.slice(start);
     const names = header.map((cell) => cell.value);
-    const columnOf = (center) => header.reduce((best, cell, index) => Math.abs(cell.center - center) < Math.abs(header[best].center - center) ? index : best, 0);
-    let current = null;
-    for (const line of lines.slice(start)) {
-      const values = names.map(() => "");
-      for (const piece of line.pieces) { if (!piece.value) continue; const column = columnOf(piece.center); values[column] = values[column] ? `${values[column]}${/[A-Za-z0-9]$/.test(values[column]) && /^[A-Za-z0-9]/.test(piece.value) ? " " : ""}${piece.value}` : piece.value; }
-      if (/^\d{1,4}$/.test(values[0]) || !current) {
-        if (!values.some(Boolean)) continue;
-        current = Object.fromEntries(names.map((name, index) => [name, values[index]]));
-        rows.push(current);
-      } else {
-        names.forEach((name, index) => { if (values[index]) current[name] = `${current[name]}${/[A-Za-z0-9]$/.test(current[name]) && /^[A-Za-z0-9]/.test(values[index]) ? " " : ""}${values[index]}`; });
+    // 欄位左邊界：每個表頭中心點左側最近的資料儲存格起點；找不到時用表頭起點。
+    const starts = [...new Set(body.flatMap((line) => line.cells.map((cell) => Math.round(cell.start))))].sort((a, b) => a - b);
+    const edges = header.map((cell, index) => {
+      const previousCenter = index ? header[index - 1].center : -Infinity;
+      const candidates = starts.filter((x) => x <= cell.center + 2 && x > previousCenter);
+      return candidates.length ? candidates[0] : cell.start;
+    });
+    for (let index = 1; index < edges.length; index += 1) if (edges[index] <= edges[index - 1]) edges[index] = header[index].start;
+    const columnOf = (x) => { let column = 0; edges.forEach((edge, index) => { if (x + 2 >= edge) column = index; }); return column; };
+    // 列中心：第一欄出現的序號。
+    const anchors = body.filter((line) => line.items.some((item) => columnOf(item.x) === 0 && /^\d{1,4}$/.test(text(item.value)))).map((line) => line.y);
+    if (!anchors.length) continue;
+    const gaps = anchors.slice(1).map((y, index) => anchors[index] - y);
+    const reach = Math.max(12, (gaps.length ? Math.min(...gaps) : 40) * 0.75);
+    const grouped = anchors.map(() => []);
+    for (const line of body) {
+      let best = -1; let distance = Infinity;
+      anchors.forEach((y, index) => { const d = Math.abs(line.y - y); if (d < distance) { distance = d; best = index; } });
+      if (best >= 0 && distance <= reach) grouped[best].push(line);
+    }
+    for (const group of grouped) {
+      const values = names.map(() => []);
+      for (const line of group.sort((a, b) => b.y - a.y)) {
+        for (const item of line.items) values[columnOf(item.x)].push(text(item.value));
       }
+      const joined = values.map((parts) => parts.reduce((acc, part) => acc + (/[A-Za-z0-9]$/.test(acc) && /^[A-Za-z0-9]/.test(part) ? " " : "") + part, ""));
+      rows.push(Object.fromEntries(names.map((name, index) => [name, joined[index]])));
     }
   }
   return rows;

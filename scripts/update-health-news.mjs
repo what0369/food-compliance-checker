@@ -1,7 +1,7 @@
 import { extractPdfItems, extractPdfText, tableFromPdfItems } from "./update-local-announcements.mjs";
 const LIST_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
 const SOURCE_URL = "https://www.fda.gov.tw/tc/csmNews.aspx";
-export const HEALTH_PARSE_VERSION = 5;
+export const HEALTH_PARSE_VERSION = 6;
 const RISK_TERMS = ["不合格", "不符", "違規", "超標", "下架", "回收", "裁罰", "處分", "開罰", "重罰", "問題", "異常", "查獲", "停售", "停止使用", "受影響", "流向", "自主通報"];
 
 const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -164,8 +164,8 @@ const ADDRESS = /(?:[\/／]|(?:臺|台)?(?:北|中|南|東)?(?:[\p{Script=Han}]{
 export function businessesFromTableRows(rows, attachment) {
   const results = [];
   for (const row of rows) {
-    const verdict = pickColumn(row, /判定|結果/, /原因/);
-    if (verdict && /^(?:符合|合格)/.test(verdict)) continue;
+    const verdict = pickColumn(row, /判定|查核結果/, /原因/);
+    if (verdict && /^(?:符合|合格)/.test(verdict) && !/不符|不合格/.test(verdict)) continue;
     const product = pickColumn(row, /檢體|產品名稱|品名|樣品/, /類別/);
     const seller = pickColumn(row, /抽驗地點|抽驗場所|販售|販賣|業者名稱|商號|店名/, /地址$/);
     const source = pickColumn(row, /來源|製造|供應|進口/);
@@ -175,7 +175,7 @@ export function businessesFromTableRows(rows, attachment) {
       const brand = value.match(/[（(]\s*市招\s*[:：]\s*([^)）]{1,30})[)）]/)?.[1] || "";
       return { name: text(value.replace(/[（(]\s*市招[^)）]*[)）]/, "").replace(ADDRESS, "")), brand: text(brand) };
     };
-    const a = clean(seller); const b = clean(source);
+    const a = clean(seller); const b = /^自製|^同上|^同抽驗地點/.test(source) ? { name: "", brand: "" } : clean(source);
     const company = a.name || b.name;
     if (!company || company.length < 2) continue;
     results.push({ company, brand: a.brand || b.brand, manufacturer: a.name && b.name && b.name !== a.name ? b.name : "", product, reason, action, attachmentUrl: attachment.url, evidence: `${attachment.name}：${[product, seller, source, reason, action].filter(Boolean).join("｜").slice(0, 300)}` });
@@ -199,8 +199,16 @@ export async function attachmentBusinesses(html, pageUrl, readPdf = extractPdfTe
       try {
         // 先依欄位位置重建表格；讀不出表格時再用逐行文字比對。
         let tableRows = [];
-        try { tableRows = readPdfItems ? tableFromPdfItems(await readPdfItems(attachment.url)) : []; } catch { tableRows = []; }
-        const fromTable = businessesFromTableRows(tableRows, attachment);
+        let ocr = false;
+        try {
+          const pages = readPdfItems ? await readPdfItems(attachment.url) : [];
+          ocr = Boolean(pages?.ocr);
+          tableRows = tableFromPdfItems(pages || [], { tolerance: ocr ? 6 : 2 });
+        } catch (error) {
+          if (/掃描影像/.test(String(error?.message))) { failures.push({ url: attachment.url, name: attachment.name, message: error.message }); continue; }
+          tableRows = [];
+        }
+        const fromTable = businessesFromTableRows(tableRows, attachment).map((item) => ocr ? { ...item, ocr: true, evidence: `（掃描檔文字辨識，請核對原文）${item.evidence}` } : item);
         if (fromTable.length) { businesses.push(...fromTable); sources.push(attachment.url); continue; }
         const pdf = await readPdf(attachment.url);
         sources.push(attachment.url);

@@ -29,6 +29,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: 安裝中文文字辨識（掃描檔名冊用）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-tra poppler-utils >/dev/null
       - name: 測試（來源失敗保護、比對、Excel、送審）
         run: pnpm test
       - name: 更新各來源（每個來源獨立，失敗保留上次資料）

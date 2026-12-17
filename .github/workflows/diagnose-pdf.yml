@@ -22,4 +22,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: 安裝中文文字辨識（掃描檔名冊用）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-tra poppler-utils >/dev/null
       - run: node scripts/diagnose-pdf.mjs ${{ inputs.urls }}

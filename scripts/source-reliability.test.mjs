@@ -127,7 +127,7 @@ test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片
   assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
   assert.ok(byCompany['滿大人餐飲有限公司']);
   assert.equal(byCompany['允鮮茗茶坊'].brand, 'I love tea 松山店');
-  assert.ok(records.every(r => r.matchable && r.parseVersion === 5 && r.company), '不再保留沒有業者的空白紀錄');
+  assert.ok(records.every(r => r.matchable && r.parseVersion === 6 && r.company), '不再保留沒有業者的空白紀錄');
 });
 test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不重複的業者', async () => {
   const { attachmentBusinesses } = await import('./update-health-news.mjs');
@@ -169,4 +169,23 @@ test('名冊 PDF 依欄位位置重建表格：跨行儲存格接回，取得販
   assert.equal(records[0].product, '發粿');
   assert.match(records[0].reason, /玫瑰紅B/);
   assert.match(records[0].action, /下架/);
+});
+test('真實名冊 PDF 座標（臺北市114年第2波飲冰品）：序號垂直置中、表頭置中內容靠左，仍能正確分列分欄', async () => {
+  const { tableFromPdfItems } = await import('./update-local-announcements.mjs');
+  const { businessesFromTableRows } = await import('./update-health-news.mjs');
+  const { readFile } = await import('node:fs/promises');
+  const items = JSON.parse(await readFile(new URL('./fixtures-taipei-ice-noncompliant.json', import.meta.url), 'utf8'));
+  const rows = tableFromPdfItems([items]);
+  assert.ok(rows.length >= 3);
+  assert.equal(rows[0]['品名'], '綠茶(不含冰塊)');
+  assert.equal(rows[0]['抽驗地點'], '台鋼漢堡王股份有限公司士林門市部(市招：漢堡王)/臺北市士林區中正路332號');
+  assert.equal(rows[0]['來源商名稱及地址'], '自製');
+  const businesses = businessesFromTableRows(rows, { url: 'u', name: '不符合規定名冊.pdf' });
+  assert.deepEqual(businesses.slice(0, 3).map(b => [b.company, b.brand, b.product]), [
+    ['台鋼漢堡王股份有限公司士林門市部', '漢堡王', '綠茶(不含冰塊)'],
+    ['三德觀光大飯店股份有限公司', '', '檸檬冬瓜露'],
+    ['春蘭新飲文化股份有限公司', '毛青茶室', '經典紅茶(含冰塊)'],
+  ]);
+  assert.match(businesses[0].reason, /腸桿菌科/);
+  assert.match(businesses[0].action, /裁處/);
 });

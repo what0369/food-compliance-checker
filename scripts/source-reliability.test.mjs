@@ -121,7 +121,7 @@ test('食藥署轉載公告只寫「詳如名冊」時，從附件 PDF 與照片
     + link('t398448', '臺北市政府衛生局114年飲料及冰品第2波抽驗符合規定名冊.pdf') + link('t398449', '臺北市政府衛生局114年飲料及冰品第2波抽驗不符合規定名冊.pdf')
     + link('t398450', '1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg') + link('t398455', '6.7.滿大人餐飲有限公司.jpg');
   const read = [];
-  const records = await parseHealthNewsWithAttachments(html, { url: 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?mid=267&id=t623752', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' }, async (url) => { read.push(url); return '序號 抽驗日期 品名 業者\n9 1140620 紅茶 允鮮茗茶坊(市招：I love tea 松山店) 腸桿菌科'; });
+  const records = await parseHealthNewsWithAttachments(html, { url: 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?mid=267&id=t623752', title: '', date: '2025-09-02', authority: '臺北市政府衛生局' }, async (url) => { read.push(url); return '序號 抽驗日期 品名 業者\n9 1140620 紅茶 允鮮茗茶坊(市招：I love tea 松山店) 腸桿菌科'; }, async () => []);
   assert.deepEqual(read, ['https://www.fda.gov.tw/tc/includes/GetFile.ashx?id=t398449'], '只讀不符合規定名冊，不讀合格名冊');
   const byCompany = Object.fromEntries(records.map(r => [r.company, r]));
   assert.equal(byCompany['台鋼漢堡王股份有限公司士林門市部'].brand, '漢堡王');
@@ -133,7 +133,7 @@ test('名冊 PDF 表格跨行、含地址與檢驗值時，仍得到乾淨且不
   const { attachmentBusinesses } = await import('./update-health-news.mjs');
   const html = '<a href="/tc/includes/GetFile.ashx?id=t1" title="114年飲冰品第2波抽驗不符合規定名冊.pdf(另開新視窗)">x</a><a href="/tc/includes/GetFile.ashx?id=t2" title="1.台鋼漢堡王股份有限公司士林門市部(市招：漢堡王).jpg(另開新視窗)">y</a>';
   const pdf = '1 | 1140620 | 冰品 | 台鋼漢堡王股份有限公司士林門市部 | 已依食品安全衛生管理法第17\n2 | 1140620 | 紅茶 | 三德觀光大飯店股份有限公司/臺北市 | 腸桿菌科：57 CFU/mL\n3 | 1140620 | 青茶 | 春蘭新飲文化股份有限公司(市招：毛\n青茶室)/臺北市 | 腸桿菌科：19';
-  const { businesses } = await attachmentBusinesses(html, 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?id=t623752', async () => pdf);
+  const { businesses } = await attachmentBusinesses(html, 'https://www.fda.gov.tw/tc/csmnewsContent.aspx?id=t623752', async () => pdf, async () => []);
   const names = businesses.map(b => b.company).sort();
   assert.deepEqual(names, ['三德觀光大飯店股份有限公司', '台鋼漢堡王股份有限公司士林門市部', '春蘭新飲文化股份有限公司']);
   assert.equal(businesses.find(b => b.company.startsWith('台鋼')).brand, '漢堡王');

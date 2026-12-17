@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-17T09:11:37.733Z",
+  "generatedAt": "2026-12-17T09:25:55.240Z",
   "period": {
     "start": "2025-01-01",
     "end": "2026-12-17"
@@ -15,7 +15,7 @@
       "ok": true,
       "status": "已連線",
       "recordCount": 8192,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "coverage": {
         "from": "2012-12-21",
         "to": "2026-11-20",
@@ -31,7 +31,7 @@
       "ok": true,
       "status": "已連線",
       "recordCount": 1170,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "coverage": {
         "from": "2023-01-03",
         "to": "2026-12-15",
@@ -47,7 +47,7 @@
       "ok": true,
       "status": "已連線",
       "recordCount": 58,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "coverage": {
         "from": "2013-08-20",
         "to": "2026-12-08",
@@ -70,7 +70,7 @@
       "failures": [],
       "id": "local-臺北市-dataset",
       "ok": true,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "臺北市｜結構化開放資料"
     },
@@ -91,7 +91,7 @@
       "failures": [],
       "id": "local-桃園市-dataset",
       "ok": true,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "桃園市｜結構化開放資料"
     },
@@ -137,7 +137,7 @@
       "failures": [],
       "id": "local-臺南市-dataset",
       "ok": true,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "臺南市｜結構化開放資料"
     },
@@ -146,7 +146,7 @@
       "datasetUrl": "https://www.fda.gov.tw/tc/csmNews.aspx",
       "mode": "食藥署國內衛生局新聞自動收集",
       "status": "已連線",
-      "recordCount": 821,
+      "recordCount": 945,
       "id": "local-fda-relay",
       "channel": "食藥署轉載",
       "coverage": {
@@ -155,7 +155,7 @@
         "note": "食藥署「國內衛生局新聞」集中轉載各縣市衛生局新聞稿；只收錄標題含風險事件詞者"
       },
       "ok": true,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "全國｜食藥署國內衛生局新聞自動收集"
     },
@@ -226,7 +226,7 @@
       },
       "id": "local-新北市-announcements",
       "ok": false,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "新北市｜公告與 PDF 內文自動解析"
     },
@@ -234,9 +234,8 @@
       "city": "高雄市",
       "datasetUrl": "https://health.kcg.gov.tw/News.aspx?n=A354A5298C8A4AA8&sms=26BD5515159837CE",
       "mode": "公告與 PDF 內文自動解析",
-      "status": "部分內容取得失敗",
+      "status": "已連線",
       "recordCount": 54,
-      "message": "清單失敗 1 頁、公告或 PDF 失敗 0 篇；下次每日更新會重試",
       "channel": "直接收錄",
       "coverage": {
         "from": "2025-01-01",
@@ -244,8 +243,8 @@
         "note": "逐篇解析地方衛生局公告正文與 PDF 附件"
       },
       "id": "local-高雄市-announcements",
-      "ok": false,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "ok": true,
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "group": "local",
       "name": "高雄市｜公告與 PDF 內文自動解析"
     },
@@ -257,12 +256,12 @@
       "url": "https://news.google.com/",
       "ok": true,
       "status": "已連線",
-      "recordCount": 1513,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z",
+      "recordCount": 1515,
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z",
       "coverage": {
         "from": "2025-01-01",
         "to": "2026-12-17",
-        "note": "只保留標題含風險事件詞的新聞；806 篇解析內文、707 篇僅取得標題；合併為 935 個事件"
+        "note": "只保留標題含風險事件詞的新聞；807 篇解析內文、708 篇僅取得標題；合併為 935 個事件"
       }
     },
     {
@@ -274,7 +273,7 @@
       "ok": true,
       "status": "已連線",
       "recordCount": 3,
-      "lastSuccessAt": "2026-12-17T09:11:37.733Z"
+      "lastSuccessAt": "2026-12-17T09:25:55.240Z"
     }
   ],
   "cities": [
@@ -286,7 +285,7 @@
       ],
       "directStatus": "直接收錄",
       "directCount": 0,
-      "relayCount": 249,
+      "relayCount": 364,
       "directSourceIds": [
         "local-臺北市-dataset"
       ],
@@ -346,7 +345,7 @@
       ],
       "directStatus": "直接收錄",
       "directCount": 106,
-      "relayCount": 98,
+      "relayCount": 107,
       "directSourceIds": [
         "local-臺南市-dataset"
       ],
@@ -356,10 +355,10 @@
     {
       "city": "高雄市",
       "channels": [
-        "直接收錄（部分失敗）",
+        "直接收錄",
         "食藥署轉載"
       ],
-      "directStatus": "直接收錄（部分失敗）",
+      "directStatus": "直接收錄",
       "directCount": 54,
       "relayCount": 39,
       "directSourceIds": [
@@ -399,11 +398,11 @@
     "ads": 8192,
     "imports": 1170,
     "recalls": 58,
-    "localRaw": 1330,
-    "localMatchable": 1269,
+    "localRaw": 1454,
+    "localMatchable": 1393,
     "localPending": 10,
     "localNoEvidence": 51,
-    "news": 1513,
+    "news": 1515,
     "newsEvents": 935,
     "manual": 3
   },

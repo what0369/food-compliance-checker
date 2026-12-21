@@ -243,6 +243,40 @@ function datasetCoverageNote(coverage, period) {
   return text;
 }
 
+export const REMOVED_AFTER_DAYS = 7;
+
+/** 連續多日連線逾時：提示可能是來源限制國外連線（GitHub 主機在國外），需另尋管道。 */
+export function longOutageNote(failures, before, now) {
+  if (!failures.length || !failures.every((failure) => failure.code === "timeout") || !before?.lastSuccessAt) return "";
+  const days = Math.floor((now - new Date(before.lastSuccessAt)) / 86_400_000);
+  return days >= 3 ? `已連續 ${days} 天連線不到（最後成功 ${String(before.lastSuccessAt).slice(0, 10)}）；從台灣網路可正常連線，可能是來源限制國外主機連線` : "";
+}
+
+/**
+ * 公告頁「原頁失效」連續 7 天以上且找不到唯一新網址時，視為官方已移除：
+ * 不再每天算成來源失敗，但仍列在待確認清單（不作為沒有違規的證據）。
+ */
+export function classifyRemovedPages(source, before, now) {
+  const missingSince = {};
+  const removed = new Set();
+  const failures = [];
+  for (const failure of source.failures || []) {
+    if (failure.code !== "missing") { failures.push(failure); continue; }
+    const since = before?.missingSince?.[failure.url] || now.toISOString();
+    missingSince[failure.url] = since;
+    if (now - new Date(since) >= REMOVED_AFTER_DAYS * 86_400_000) removed.add(failure.url);
+    else failures.push(failure);
+  }
+  if (!removed.size) return { source: { ...source, missingSince }, removedUrls: removed };
+  const remaining = failures.length;
+  const status = remaining ? source.status : "已連線";
+  const removedNote = `${removed.size} 份公告官方已移除（連續 ${REMOVED_AFTER_DAYS} 天以上找不到網頁，列待確認）`;
+  return {
+    source: { ...source, status, failures, removedPages: [...removed], missingSince, message: [remaining ? failureSummary(failures) : "", removedNote, remaining ? "未取得資料仍待確認" : ""].filter(Boolean).join("；") },
+    removedUrls: removed,
+  };
+}
+
 export async function updateLocalOfficial(now = new Date()) {
   // 年度制（台灣時間）：前一年度 1 月 1 日至今；例如 2026 年為 2025-01-01 至今。
   const period = taipeiPeriod(now);
@@ -282,7 +316,7 @@ export async function updateLocalOfficial(now = new Date()) {
       status: current.failures.length ? current.successfulUrls.length ? '部分內容取得失敗' : '本次更新失敗' : fallbackCount ? '已連線（使用官方 CSV 備援）' : '已連線',
       recordCount: merged.records.length, retainedCount: merged.retainedCount,
       coverage: coverage ? { from: coverage.from, to: coverage.to, note: coverageNote } : { note: coverageNote },
-      message: [failureSummary(current.failures), merged.retainedCount ? `保留上次成功資料 ${merged.retainedCount} 筆（原擷取時間保留）` : '', fallbackCount ? `${fallbackCount} 份主要連結失敗，已使用同份官方 CSV` : '', coverageNote, current.failures.length ? '未取得的資料仍待確認，不能視為沒有違規' : ''].filter(Boolean).join('；'), failures: current.failures }));
+      message: [failureSummary(current.failures), longOutageNote(current.failures, before, now), merged.retainedCount ? `保留上次成功資料 ${merged.retainedCount} 筆（原擷取時間保留）` : '', fallbackCount ? `${fallbackCount} 份主要連結失敗，已使用同份官方 CSV` : '', coverageNote, current.failures.length ? '未取得的資料仍待確認，不能視為沒有違規' : ''].filter(Boolean).join('；'), failures: current.failures }));
   }
   const healthNews = await collectHealthBureauNews(until, since, previous.records || []).catch(error => {
     const kept = (previous.records || []).filter(item => item.sourceLayer === '食藥署國內衛生局新聞' && within(item.date, since, until)).map((item) => ({ ...item, retainedFromPrevious: true }));
@@ -292,8 +326,10 @@ export async function updateLocalOfficial(now = new Date()) {
   sources.push(finishSource({ ...healthNews.source, id: "local-fda-relay", channel: "食藥署轉載", coverage: { from: period.start, to: period.end, note: "食藥署「國內衛生局新聞」集中轉載各縣市衛生局新聞稿；只收錄標題含風險事件詞者" } }));
   const localAnnouncements = await collectLocalAnnouncements(until, since, previous.records || []);
   for (const result of localAnnouncements) {
-    records.push(...result.records.map((item) => ({ ...item, layer: "local", channel: "直接收錄" })));
-    sources.push(finishSource({ ...result.source, channel: "直接收錄", coverage: { from: period.start, to: period.end, note: "逐篇解析地方衛生局公告正文與 PDF 附件" } }));
+    const id = result.source.id || sourceId(result.source.city, result.source.mode || "");
+    const { source, removedUrls } = classifyRemovedPages(result.source, previousSources.get(id), now);
+    records.push(...result.records.map((item) => ({ ...item, layer: "local", channel: "直接收錄", ...(removedUrls.has(item.url) && item.parseStatus === "failed" ? { reason: `官方已移除此公告頁（自 ${source.missingSince[item.url].slice(0, 10)} 起持續找不到網頁），未找到唯一的新網址；保留待確認，不作違規判定`, officialRemoved: true } : {}) })));
+    sources.push(finishSource({ ...source, channel: "直接收錄", coverage: { from: period.start, to: period.end, note: "逐篇解析地方衛生局公告正文與 PDF 附件" } }));
   }
   const unique = [...new Map(records.map((item) => [`${compact(item.city)}|${compact(item.product)}|${compact(item.company)}|${item.date}|${compact(item.reason)}|${item.url}`, item])).values()]
     .sort((a, b) => b.date.localeCompare(a.date));

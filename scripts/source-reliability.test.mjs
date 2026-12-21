@@ -204,3 +204,16 @@ test('真實名冊 PDF 座標（臺北市115年中元祭祀食品）：三行表
   assert.match(business.reason, /玫瑰紅 ?B/);
   assert.match(business.action, /下架同批/);
 });
+test('同一公告頁連續 7 天 404 且無唯一新網址：改標官方已移除，不再算成來源失敗，但保留待確認', async () => {
+  const { classifyRemovedPages, longOutageNote } = await import('./update-local-data.mjs');
+  const source = { city: '新北市', status: '部分內容取得失敗', failures: [{ url: 'https://ntpc/a', code: 'missing', label: '原頁失效' }] };
+  const first = classifyRemovedPages(source, undefined, new Date('2026-12-15T00:00:00Z'));
+  assert.equal(first.source.status, '部分內容取得失敗', '第一次失效仍算失敗');
+  const later = classifyRemovedPages(source, first.source, new Date('2026-12-22T01:00:00Z'));
+  assert.equal(later.source.status, '已連線');
+  assert.ok(later.removedUrls.has('https://ntpc/a'));
+  assert.match(later.source.message, /官方已移除/);
+  const mixed = classifyRemovedPages({ ...source, failures: [...source.failures, { url: 'https://ntpc/b', code: 'timeout', label: '連線逾時' }] }, first.source, new Date('2026-12-22T01:00:00Z'));
+  assert.equal(mixed.source.status, '部分內容取得失敗', '仍有其他失敗時維持失敗');
+  assert.match(longOutageNote([{ code: 'timeout' }], { lastSuccessAt: '2026-12-14T14:23:00Z' }, new Date('2026-12-21T06:00:00Z')), /連續 6 天/);
+});

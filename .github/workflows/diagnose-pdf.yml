@@ -26,11 +26,15 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-tra poppler-utils >/dev/null
       - name: 網址連線測試（非 PDF）
         if: ${{ !contains(inputs.urls, 'GetFile') && !contains(inputs.urls, '.pdf') }}
+        env:
+          URLS: ${{ inputs.urls }}
         run: |
-          for u in ${{ inputs.urls }}; do
+          for u in $URLS; do
             echo "=== $u"
             curl -sS -L -o /tmp/out -m 240 -w "HTTP %{http_code} 連線 %{time_connect}s 首位元組 %{time_starttransfer}s 總計 %{time_total}s 大小 %{size_download}\n" -A "Mozilla/5.0 food-compliance-checker" "$u" || echo "curl 失敗（代碼 $?）"
             head -c 300 /tmp/out 2>/dev/null; echo
           done
       - if: ${{ contains(inputs.urls, 'GetFile') || contains(inputs.urls, '.pdf') }}
-        run: node scripts/diagnose-pdf.mjs ${{ inputs.urls }}
+        env:
+          URLS: ${{ inputs.urls }}
+        run: node scripts/diagnose-pdf.mjs $URLS

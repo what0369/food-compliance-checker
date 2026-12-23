@@ -74,7 +74,10 @@ export function testingRecord(row) {
   const { company, brand } = splitOwner(row.name);
   const city = (row.address.match(CITY)?.[1] || "").replace(/^台/, "臺");
   const slash = date.replaceAll("-", "/");
-  const reason = [`${row.item || "稽查／檢驗"}：${row.result || "—"}`, row.law ? `違反 ${row.law}` : ""].filter(Boolean).join("；");
+  const result = String(row.result || "").trim();
+  const item = row.item || "稽查／檢驗";
+  // 平台結果欄常為「-」（實際判定寫在備註），此時只寫檢驗項目，不顯示「：-」。
+  const reason = [/^[-－—]*$/.test(result) ? item : `${item}：${result}`, row.law ? `違反 ${row.law}` : ""].filter(Boolean).join("；");
   const action = [row.note, row.fine && row.fine !== "-" ? `裁罰金額 ${row.fine}` : ""].filter(Boolean).join("；");
   return {
     kind: "食藥署食品查核及檢驗平台",
@@ -149,7 +152,17 @@ export async function crawlTesting(period, state, { read = (url) => readSource(u
       : { ...current, count: first.total, range: `${range.dateS}-${range.dateE}`, complete: false, nextIdx: idx, partial: progress.partial, scanned: progress.scanned, records: current.records || [], checkedAt: now.toISOString() };
   }
   for (const month of Object.keys(months)) if (!monthList.includes(month)) delete months[month]; // 超出查核期間
-  const records = monthList.flatMap((month) => months[month]?.records || []);
+  // 平台同一筆抽驗有時重複列出兩列，內容完全相同者只保留一筆。
+  const seen = new Set();
+  const records = monthList.flatMap((month) => months[month]?.records || [])
+    // 已讀完的月份沿用舊紀錄，這裡把舊格式的「：-」一併整理。
+    .map((record) => ({ ...record, reason: String(record.reason || "").replace(/：[-－—]+(?=；|$)/g, "") }))
+    .filter((record) => {
+    const key = JSON.stringify(record);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const doneMonths = monthList.filter((month) => months[month]?.complete).length;
   return { records, months, pagesRead, failures, doneMonths, totalMonths: monthList.length };
 }

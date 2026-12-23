@@ -86,3 +86,8 @@ test("真實 HTML：每列沒有 </tr>、欄位以 HTML 實體編碼，仍能完
   assert.equal(parsed.rows[1].name, "詠誠烘焙原料行");
   assert.equal(parsed.rows.filter(isNoteworthy).length, 1);
 });
+
+test("結果為「-」時理由只寫檢驗項目", () => {
+  const record = testingRecord({ name: "詠誠烘焙原料行", address: "台中市西區", product: "花生粉", date: "115 -8 -5", item: "真菌毒素", result: "-", law: "", fine: "", note: "列為加強管理" });
+  assert.equal(record.reason, "真菌毒素");
+});

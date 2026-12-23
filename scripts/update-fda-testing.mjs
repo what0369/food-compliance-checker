@@ -14,6 +14,8 @@ import { dataFile } from "./lib/paths.mjs";
 
 export const TESTING_BASE = "https://www.fda.gov.tw/Testing/index.aspx";
 const STATE_FILE = dataFile("fda-testing.json");
+// 解析版本：解析方式修正後，舊進度作廢、重新回補。
+export const TESTING_PARSE_VERSION = 2;
 const PAGE_SIZE = 10;
 
 const decode = (value) => String(value ?? "")
@@ -26,8 +28,10 @@ export function parseTestingPage(html) {
   const total = Number(String(html).match(/共有\s*(?:<[^>]+>\s*)*([\d,]+)\s*(?:<[^>]+>\s*)*筆/)?.[1]?.replace(/,/g, "") ?? NaN);
   const table = String(html).match(/<table[^>]*class=["'][^"']*rwd-table[^"']*["'][\s\S]*?<\/table>/i)?.[0] || "";
   const rows = [];
-  for (const row of table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => cellText(match[1]));
+  // 平台的 HTML 每列只有開頭 <tr>、沒有結尾 </tr>，所以以 <tr> 切段，不依賴結尾標籤。
+  const body = table.replace(/<thead[\s\S]*?<\/thead>/i, "");
+  for (const segment of body.split(/<tr\b[^>]*>/i).slice(1)) {
+    const cells = [...segment.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => cellText(match[1]));
     if (cells.length !== 10) continue;
     const [index, name, address, product, date, item, result, law, fine, note] = cells;
     rows.push({ index, name, address, product, date, item, result, law, fine, note });
@@ -151,11 +155,12 @@ export async function crawlTesting(period, state, { read = (url) => readSource(u
 }
 
 export async function updateFdaTesting(period, now = new Date(), options = {}) {
-  const state = JSON.parse(await readFile(STATE_FILE, "utf8").catch(() => "{}"));
+  const saved = JSON.parse(await readFile(STATE_FILE, "utf8").catch(() => "{}"));
+  const state = saved.version === TESTING_PARSE_VERSION ? saved : {};
   const budget = Number(options.budget ?? process.env.TESTING_PAGE_BUDGET ?? 300);
   const result = await crawlTesting(period, state, { ...options, budget, now });
   const scanned = Object.values(result.months).reduce((sum, month) => sum + (month.scanned || 0), 0);
-  await writeFile(STATE_FILE, JSON.stringify({ updatedAt: now.toISOString(), period, months: result.months }));
+  await writeFile(STATE_FILE, JSON.stringify({ version: TESTING_PARSE_VERSION, updatedAt: now.toISOString(), period, months: result.months }));
   const coveredMonths = Object.entries(result.months).filter(([, month]) => month.complete).map(([month]) => month).sort();
   const backfilling = result.doneMonths < result.totalMonths;
   return {

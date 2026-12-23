@@ -72,3 +72,17 @@ test("讀取失敗時保留上次完成的月份資料", async () => {
   assert.deepEqual(result.records.map((r) => r.product), ["舊紀錄"]);
   assert.equal(result.failures[0].label, "連線逾時");
 });
+
+test("真實 HTML：每列沒有 </tr>、欄位以 HTML 實體編碼，仍能完整解析", () => {
+  const enc = (text) => [...text].map((ch) => /[\x20-\x7e]/.test(ch) ? ch : `&#${ch.codePointAt(0)};`).join("");
+  const cell = (v) => `<td class=&#39;txt_C&#39; >${enc(v)}</td>`;
+  const html = `共有<span class="nabred"> 2054 </span>筆搜尋結果</p>\r\n<table class="rwd-table" cellpadding="0" cellspacing="0">\r\n<thead>\r\n<tr><th class='txt_C'width=4% >項次</th><th class='txt_C' >備註</th></tr>\r\n</thead>\r\n<tbody>\r\n`
+    + `<tr>${["1", "祥鑫山海產行", "嘉義市西區育人路438巷282號", "冷凍台灣鯛魚片(活魚生鯛魚肉)", "115  -8    -26   ", "重金屬", "合格", "", "", ""].map(cell).join("")}`
+    + `<tr>${["2", "詠誠烘焙原料行", "台中市西區公德里精誠路319號1樓", "花生粉", "115  -8    -5    ", "真菌毒素", "-", "", "", "初抽驗不合格，複抽驗時現場無花生粉可供抽驗，列為加強管理"].map(cell).join("")}`
+    + `<tr>${["3", "某商行", "臺北市中正區", "冬瓜茶", "115 -8 -1", "食品微生物", "合格", "", "", ""].map(cell).join("")}</tr>\r\n</tbody></table>`;
+  const parsed = parseTestingPage(html);
+  assert.equal(parsed.total, 2054);
+  assert.equal(parsed.rows.length, 3);
+  assert.equal(parsed.rows[1].name, "詠誠烘焙原料行");
+  assert.equal(parsed.rows.filter(isNoteworthy).length, 1);
+});

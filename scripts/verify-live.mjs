@@ -25,7 +25,7 @@ for (let attempt = 1; attempt <= 40; attempt += 1) {
   try {
     const [manifest, official, local, news, manual, index] = await Promise.all([get("data/manifest.json"), get("data/official.json"), get("data/local-official.json"), get("data/news.json"), get("data/manual-news.json"), get("", "text")]);
     const actual = {
-      ads: official.ads?.length || 0, imports: official.imports?.length || 0, recalls: official.recalls?.length || 0,
+      ads: official.ads?.length || 0, imports: official.imports?.length || 0, recalls: official.recalls?.length || 0, testing: official.testing?.length || 0,
       localRaw: local.records?.length || 0, news: news.items?.length || 0, manual: manual.items?.length || 0,
     };
     const problems = [];

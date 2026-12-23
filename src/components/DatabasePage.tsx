@@ -43,7 +43,7 @@ export function DatabasePage({ data, onCorrectLocal, onCorrectNews }: { data: Si
   const [tab, setTab] = useState<Tab>("central");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  const central = useMemo(() => [...data.official.ads, ...data.official.imports, ...data.official.recalls].sort((a, b) => b.date.localeCompare(a.date)), [data]);
+  const central = useMemo(() => [...data.official.ads, ...data.official.imports, ...data.official.recalls, ...data.official.testing].sort((a, b) => b.date.localeCompare(a.date)), [data]);
   const localMatchable = useMemo(() => data.local.records.filter((item) => item.matchable !== false), [data]);
   const localPending = useMemo(() => data.local.records.filter((item) => item.parseStatus === "failed"), [data]);
   const localNoEvidence = useMemo(() => data.local.records.filter((item) => item.matchable === false && item.parseStatus !== "failed"), [data]);
@@ -57,7 +57,7 @@ export function DatabasePage({ data, onCorrectLocal, onCorrectNews }: { data: Si
     return (q ? items.filter((item) => newsText(item).includes(q)) : items) as (OfficialItem | NewsItem)[];
   }, [tab, query, central, localMatchable, data]);
   const tabs: { id: Tab; label: string; count: number; updated: string; sub: string }[] = [
-    { id: "central", label: "中央官方", count: central.length, updated: data.official.updatedAt, sub: `違規廣告 ${data.official.ads.length}｜邊境 ${data.official.imports.length}｜回收公告 ${data.official.recalls.length}` },
+    { id: "central", label: "中央官方", count: central.length, updated: data.official.updatedAt, sub: `違規廣告 ${data.official.ads.length}｜邊境 ${data.official.imports.length}｜回收公告 ${data.official.recalls.length}｜查核檢驗 ${data.official.testing.length}` },
     { id: "local", label: "地方衛生局", count: localMatchable.length, updated: data.local.updatedAt, sub: `原始 ${data.local.records.length}｜待確認 ${localPending.length}` },
     { id: "daily", label: "每日新聞", count: data.news.items.length, updated: data.news.updatedAt, sub: `${data.news.eventCount ?? "—"} 個事件` },
     { id: "manual", label: "人工核准新聞", count: data.manual.items.length, updated: data.manual.updatedAt, sub: "管理者核准後收錄" },

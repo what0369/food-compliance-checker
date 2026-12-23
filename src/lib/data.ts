@@ -4,7 +4,7 @@ export type CityCoverage = { city: string; channels: string[]; directStatus: str
 export type LocalSource = SourceStatus & { city: string; mode: string; datasetUrl: string; retainedCount?: number };
 export type SiteData = {
   manifest: Manifest | null;
-  official: { ads: OfficialItem[]; imports: OfficialItem[]; recalls: OfficialItem[]; sources: SourceStatus[]; updatedAt: string };
+  official: { ads: OfficialItem[]; imports: OfficialItem[]; recalls: OfficialItem[]; testing: OfficialItem[]; sources: SourceStatus[]; updatedAt: string };
   local: { records: OfficialItem[]; sources: LocalSource[]; cities: CityCoverage[]; updatedAt: string };
   news: { items: NewsItem[]; updatedAt: string; status?: string; eventCount?: number };
   manual: { items: NewsItem[]; updatedAt: string };
@@ -50,7 +50,7 @@ export function loadSiteData(force = false) {
       const tagCentral = (items: OfficialItem[] | undefined, sourceId: string) => (items || []).map((item) => ({ ...item, layer: "central" as const, sourceId: item.sourceId || sourceId }));
       return {
         manifest,
-        official: { ads: tagCentral(official.ads, "ads"), imports: tagCentral(official.imports, "imports").map((item) => ({ ...item, kind: item.kind === "不符合食品資訊" ? "邊境查驗不合格" : item.kind, importItem: item.importItem || item.product })), recalls: tagCentral(official.recalls, "recalls"), sources: official.sources || [], updatedAt: official.updatedAt || "" },
+        official: { ads: tagCentral(official.ads, "ads"), imports: tagCentral(official.imports, "imports").map((item) => ({ ...item, kind: item.kind === "不符合食品資訊" ? "邊境查驗不合格" : item.kind, importItem: item.importItem || item.product })), recalls: tagCentral(official.recalls, "recalls"), testing: tagCentral(official.testing, "testing"), sources: official.sources || [], updatedAt: official.updatedAt || "" },
         local: { records: (local.records || []).map((item) => ({ ...item, layer: "local" as const })), sources: local.sources || [], cities: local.cities || [], updatedAt: local.updatedAt || "" },
         news: { items: newsItems, updatedAt: news.updatedAt || "", status: news.status, eventCount: news.eventCount },
         manual: { items: (manual.items || []).map((item) => ({ ...item, manual: true })), updatedAt: manual.updatedAt || "" },
@@ -63,7 +63,7 @@ export function loadSiteData(force = false) {
 }
 
 export function officialRecords(data: SiteData) {
-  return [...data.official.ads, ...data.official.imports, ...data.official.recalls, ...data.local.records.filter((item) => item.matchable !== false)];
+  return [...data.official.ads, ...data.official.imports, ...data.official.recalls, ...data.official.testing, ...data.local.records.filter((item) => item.matchable !== false)];
 }
 
 /** 人工核准新聞優先；同網址只留一筆。 */
@@ -83,7 +83,7 @@ export function coverageWarnings(data: SiteData) {
   if (data.loadErrors.length) warnings.push(`部分資料檔無法讀取（${data.loadErrors.join("；")}）`);
   for (const source of data.manifest?.sources || []) {
     if (!source.ok) warnings.push(`${source.name}：${source.status}${source.lastSuccessAt ? `（沿用 ${new Date(source.lastSuccessAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })} 成功資料）` : ""}`);
-    else if (source.coverage?.note && /尚未公布|無直接資料/.test(source.coverage.note)) warnings.push(`${source.name}：${source.coverage.note}`);
+    else if (source.coverage?.note && /尚未公布|無直接資料|回補中/.test(source.coverage.note)) warnings.push(`${source.name}：${source.coverage.note}`);
   }
   for (const city of data.local.cities) if (city.directStatus === "尚未接通") warnings.push(`${city.city}衛生局網站尚未直接接通，只有食藥署轉載資料`);
   return warnings;

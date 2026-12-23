@@ -39,6 +39,7 @@ export async function buildManifest(now, period, failedGroups = []) {
       ads: (official.ads || []).length,
       imports: (official.imports || []).length,
       recalls: (official.recalls || []).length,
+      testing: (official.testing || []).length,
       localRaw: localRecords.length,
       localMatchable: localRecords.filter((item) => item.matchable !== false).length,
       localPending: localRecords.filter((item) => item.parseStatus === "failed").length,

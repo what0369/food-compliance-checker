@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { updateLocalOfficial } from "./update-local-data.mjs";
 import { applyNewsCorrections, loadNewsCorrections, restoreNewsOriginal } from "./news-corrections.mjs";
 import { collectFdaNews, extractLots, FDA_NEWS_GUIDE } from "./update-fda-news.mjs";
+import { updateFdaTesting, TESTING_BASE } from "./update-fda-testing.mjs";
 import { failureInfo } from "./source-fetch.mjs";
 import { taipeiPeriod } from "./lib/period.mjs";
 import { canonicalUrl, groupNewsEvents, newsKey } from "./lib/news-events.mjs";
@@ -268,6 +269,7 @@ export const OFFICIAL_SOURCES = {
   ads: { name: "食藥署違規食品廣告", url: ADS_PAGE },
   imports: { name: "食藥署邊境查驗不合格（輸入食品）", url: IMPORTS_PAGE },
   recalls: { name: "食藥署新聞：回收、下架與食安公告", url: FDA_NEWS_GUIDE },
+  testing: { name: "食藥署食品查核及檢驗資訊平台（不合格／加強管理）", url: TESTING_BASE },
 };
 
 /** 中央官方三個來源各自獨立更新；失敗者保留上次成功資料與原擷取時間。 */
@@ -304,6 +306,7 @@ export async function updateOfficial(now, period, loaders = {}) {
       };
     }),
     recalls: loaders.recalls || (() => collectFdaNews(period)),
+    testing: loaders.testing || (() => updateFdaTesting(period, now)),
   };
   const previousStatus = new Map((previous.sources || []).map((source) => [source.id, source]));
   const output = { updatedAt: now.toISOString(), periodStart: period.start, periodEnd: period.end, sources: [] };
@@ -313,7 +316,8 @@ export async function updateOfficial(now, period, loaders = {}) {
       const result = await job();
       output[id] = result.records;
       const partial = result.failures?.length;
-      output.sources.push({ id: `central-${id}`, name: OFFICIAL_SOURCES[id].name, group: "central", channel: "直接收錄", url: OFFICIAL_SOURCES[id].url, ok: !partial, status: partial ? "部分內容取得失敗" : "已連線", recordCount: result.records.length, lastSuccessAt: now.toISOString(), coverage: result.coverage ? { ...result.coverage, note: `官方資料涵蓋 ${result.coverage.from} 至 ${result.coverage.to}` } : before?.coverage, message: partial ? `${partial} 個查詢失敗，下次更新重試` : undefined, failures: result.failures });
+      const coverageNote = result.note || (result.coverage ? `官方資料涵蓋 ${result.coverage.from} 至 ${result.coverage.to}` : "");
+      output.sources.push({ id: `central-${id}`, name: OFFICIAL_SOURCES[id].name, group: "central", channel: "直接收錄", url: OFFICIAL_SOURCES[id].url, ok: !partial, status: partial ? "部分內容取得失敗" : result.backfilling ? "已連線（回補中）" : "已連線", recordCount: result.records.length, lastSuccessAt: now.toISOString(), coverage: result.coverage ? { ...result.coverage, note: coverageNote } : before?.coverage, message: partial ? `${partial} 個查詢失敗，下次更新重試` : undefined, failures: result.failures });
     } catch (error) {
       const kept = (previous[id] || []).filter((item) => inRange(item.date)).map((item) => ({ ...item, retainedFromPrevious: true, lastRetrievedAt: item.lastRetrievedAt || before?.lastSuccessAt || previous.updatedAt || null }));
       output[id] = kept;
@@ -324,6 +328,7 @@ export async function updateOfficial(now, period, loaders = {}) {
   output.adsAvailable = output.sources.find((source) => source.id === "central-ads")?.ok ?? false;
   output.importsAvailable = output.sources.find((source) => source.id === "central-imports")?.ok ?? false;
   output.recallsAvailable = output.sources.find((source) => source.id === "central-recalls")?.ok ?? false;
+  output.testingAvailable = output.sources.find((source) => source.id === "central-testing")?.ok ?? false;
   await writeFile(OFFICIAL_FILE, JSON.stringify(output));
   return output;
 }

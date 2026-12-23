@@ -6,6 +6,7 @@ const METHOD: Record<string, { how: string; frequency: string }> = {
   "central-ads": { how: "下載食藥署開放資料（資料集 6949）ZIP/JSON，保留處分或刊播日期在查核期間內者", frequency: "每日" },
   "central-imports": { how: "下載食藥署開放資料（資料集 6133）JSON；記錄進口品項、牌名、進口商、製造廠、原因、處置與批號（如有）", frequency: "每日" },
   "central-recalls": { how: "以食藥署「新聞 API 服務」查詢回收、下架、不合格、檢出等關鍵字，篩選食品相關新聞，從全文抽取業者、商品與批號", frequency: "每日" },
+  "central-testing": { how: "逐頁讀取食藥署「食品查核及檢驗資訊平台」（每頁 10 筆、依月份分段），只收錄不合格、列為加強管理或有裁罰的案件；證據連結以業者、產品與稽查日期重新查詢平台", frequency: "每日（檢查各月份筆數，有變動才重讀；首次分批回補）" },
   "local-fda-relay": { how: "逐頁讀取食藥署「國內衛生局新聞」，篩選標題含風險事件詞者，再讀取內文抽取業者、商品與處理方式", frequency: "每日（首次回補至前一年度 1 月 1 日）" },
   "news-daily": { how: "Google 新聞 RSS 關鍵字搜尋；解碼原始文章網址並去除追蹤參數，盡量讀取內文分欄解析，同網址只留一筆，同事件多來源合併", frequency: "每日（每次最多解析 60 篇新文章）" },
   "news-manual": { how: "同事免登入提交網址，管理者核准後解析並收錄；人工修正於每日更新後持續套用", frequency: "核准後立即" },

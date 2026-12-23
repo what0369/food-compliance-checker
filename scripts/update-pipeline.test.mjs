@@ -26,6 +26,7 @@ test("中央來源部分失敗：成功者先收錄，失敗者保留上次資�
     ads: async () => ({ records: [{ kind: "違規食品廣告", product: "新廣告", date: "2026-12-01" }], coverage: { from: "2010-01-01", to: "2026-12-12" } }),
     imports: async () => { throw Object.assign(new Error("timeout"), { name: "TimeoutError" }); },
     recalls: async () => ({ records: [], failures: [{ url: "x", label: "HTTP 500" }], coverage: null }),
+    testing: async () => ({ records: [], failures: [], coverage: null, backfilling: true, note: "回補中：已讀完 1/24 個月" }),
   });
   assert.deepEqual(output.ads.map((item) => item.product), ["新廣告"]);
   assert.deepEqual(output.imports.map((item) => item.product), ["花椒粉"], "查核期間外的舊資料不保留");
@@ -38,6 +39,7 @@ test("中央來源部分失敗：成功者先收錄，失敗者保留上次資�
   assert.match(status["central-imports"].message, /連線逾時/);
   assert.equal(status["central-recalls"].status, "部分內容取得失敗");
   assert.equal(output.importsAvailable, false);
+  assert.equal(status["central-testing"].status, "已連線（回補中）");
 });
 
 test("新聞部分查詢失敗仍收錄成功者；同網址只留一筆並保留舊解析", async () => {
